@@ -66,22 +66,22 @@ async function processMedia({file,song,operation,options}){
   if(d.mode==='none')return blob(track,'audio/wav');
  }
  const bounds=d.boundaries;
- for(let i=0;i<bounds.length-1;i++){
-  const start=bounds[i],end=bounds[i+1],name='clip-'+String(i+1).padStart(3,'0');
-  phase='Clip '+(i+1)+' of '+(bounds.length-1);
+ const count=d.ranges?.length??bounds.length-1;
+ for(let i=0;i<count;i++){
+  const [start,end]=d.ranges?.[i]??[bounds[i],bounds[i+1]],name='clip-'+String(i+1).padStart(3,'0');
+  phase='Clip '+(i+1)+' of '+count;
   expected=(end-start)/(d.task==='audio'?d.tempo:1);
   self.postMessage({progress:{label:phase,fraction:0}});
   const output=name+(d.task==='story'?'.mp4':'.wav');
   if(d.task==='story'){
    if(d.mode==='custom'){
-    const index=i+(d.firstCut?1:0);
-    const first=index?d.frames[index-1]:0, stop=d.frames[index];
+    const first=d.frames[i*2],stop=d.frames[i*2+1];
     const trim='trim=start_frame='+first+(stop===undefined?'':':end_frame='+stop)+',setpts=PTS-STARTPTS,pad=ceil(iw/2)*2:ceil(ih/2)*2';
     encode('-i',input,'-map','0:V:0','-map','0:a:0?','-vf',trim,'-af','atrim=start='+start+':end='+end+',asetpts=PTS-STARTPTS','-vsync','vfr',...video.slice(2),output);
    }else encode('-ss',start,'-i',input,'-t',end-start,'-map','0:V:0','-map','0:a:0?',...video,output);
   }else{
    const rate=Number(a.sample_rate),first=Math.round(start*rate/d.tempo),stop=Math.round(end*rate/d.tempo);
-   const trim=i===bounds.length-2?[]:['-af','atrim=end_sample='+(stop-first)];
+   const trim=end===d.sourceDuration?[]:['-af','atrim=end_sample='+(stop-first)];
    encode('-ss',first/rate,'-i',track,...trim,'-c:a','pcm_s24le',output);
   }
   // Wait for storage before rendering the next clip to bound peak memory.

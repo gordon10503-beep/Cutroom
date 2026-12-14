@@ -62,7 +62,7 @@ async function request(route,body,headers,onProgress){
  const {task}=options;
  const native=Capacitor.isNativePlatform();
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
- const total=task==='grid'?options.rows*options.cols:options.boundaries?.length-1;
+ const total=task==='grid'?options.rows*options.cols:(options.ranges?.length??options.boundaries?.length-1);
  const files=[],chunks=[];
  const zip=!testing&&!native&&total?new Zip((error,bytes)=>{if(error)throw error;chunks.push(bytes)}):null;
  async function savePart(name,blob){

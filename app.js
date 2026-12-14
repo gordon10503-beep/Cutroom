@@ -237,7 +237,7 @@ function renderSettings(){
   '<div class="inputrow"><select id="splitMode">'+modes.map(([key,label])=>
    '<option value="'+key+'"'+(s.mode===key?' selected':'')+'>'+label+'</option>').join('')+'</select></div>';
  if(s.mode==='custom'){
-  html+='<div class="field startField"><label class="fieldlabel" for="startAt">START AT</label><div class="inputrow"><select id="startAt"><option value="zero">00:00</option><option value="first">First cut</option></select></div></div>';
+  html+='<div class="field startField"><span class="fieldlabel">CLIP RANGE</span><div id="rangeState"></div></div>';
  }else if(s.mode!=='none'){
   const k=s.mode==='fixed'?'length':'count';
   html+='<div class="field">'+field(k,k==='length'?'CLIP LENGTH':'NUMBER OF CLIPS',s[k],k==='length'?'sec':'clips')+'</div>';keys.push(k);
@@ -312,21 +312,12 @@ function renderSettings(){
    tools.id='quickCut';
    const manual=document.createElement('button');
    manual.className='secondary';
-   manual.innerHTML=icon('scissors')+' Cut here';
+   manual.innerHTML=icon('scissors')+(s.frames.length%2?' Set B · End clip':' Set A · Start clip');
    manual.onclick=()=>markCut(s);
    tools.append(manual);
   }
   setupTimeline();
   selectTrack(s.track||'cuts');
- }
- if($('startAt')){
-  $('startAt').value=s.firstCut?'first':'zero';
-  $('startAt').onchange=e=>{
-   s.firstCut=e.target.value==='first';s.selected=0;
-   if(!s.busy)$('status').textContent='';
-   if($('cutHint'))paintCuts();
-   renderResults();
-  };
  }
  if($('splitMode'))$('splitMode').onchange=e=>{
   s.mode=e.target.value;s.track='cuts';s.pane='cuts';
@@ -346,12 +337,16 @@ function renderSettings(){
  }
  if($('shape')){$('shape').value=s.portrait?'portrait':'square';$('shape').onchange=e=>{s.portrait=e.target.value==='portrait';matchGrid('cols');renderResults()}}
 }
+function cutTime(s,index){
+ return index>lastPosition(s.media)?s.media.duration:positionTime(s.media,index);
+}
 function points(s){
  const d=s.media.duration;
  if(s.mode==='custom'){
   if(!isAudioEditor()&&!s.media.times)throw Error('Reading video frames…');
-  if(s.firstCut&&!s.frames.length)throw Error('Add a cut to set the start of clip 01.');
-  return [...(s.firstCut?[]:[0]),...s.frames.map(i=>positionTime(s.media,i)),d];
+  const pairs=[];
+  for(let i=0;i+1<s.frames.length;i+=2)pairs.push([cutTime(s,s.frames[i]),cutTime(s,s.frames[i+1])]);
+  return pairs;
  }
  const count=s.mode==='equal'?Number(s.count):Math.ceil(d/Number(s.length));
  if(!Number.isInteger(count)||count<1||count>1000)throw Error('Choose a positive length and between 1 and 1,000 clips.');
@@ -366,13 +361,22 @@ function renderResults(){
  $('export').innerHTML=icon('download')+(splitting?'Export clips':tools[task][6]);
  if(splitting){
  if(!s.media){box.className='note';box.textContent='Import audio to build the clip sequence.';return}
- try{const p=points(s);$('outputCount').textContent=(p.length-1)+(p.length===2?' clip':' clips');box.className='clips';
- p.slice(1).forEach((end,i)=>{const b=document.createElement('button');b.className='clip'+(i===s.selected?' selected':'');const n=String(i+1).padStart(2,'0');
- const frameIndex=i+(s.firstCut?1:0);
- b.innerHTML='<div class="strip"><span class="num">'+n+'</span></div><div class="cliptext"><strong>Clip '+n+'</strong><span>'+(s.mode==='custom'&&!isAudioEditor()?'F'+((frameIndex?s.frames[frameIndex-1]:0)+1)+' – F'+(s.frames[frameIndex]??s.media.times.length):timestamp(p[i])+' – '+timestamp(end))+'</span></div>';
- if(s.media.thumb)b.firstChild.style.backgroundImage='url("'+s.media.thumb+'")';
- if(s.mode==='custom')bindSequenceCut(b,p,i);
- b.onclick=e=>{if(s.mode==='custom'&&e.detail)return;s.selected=i;$('video').currentTime=p[i];renderResults()};box.append(b)});
+ try{
+  const p=points(s),custom=s.mode==='custom';
+  const pairs=custom?p:p.slice(1).map((end,i)=>[p[i],end]);
+  $('outputCount').textContent=pairs.length+(pairs.length===1?' clip':' clips');
+  box.className=pairs.length?'clips':'note';
+  if(!pairs.length)box.textContent='Set A and B to create your first clip.';
+  pairs.forEach(([start,end],i)=>{
+   const b=document.createElement('button'),n=String(i+1).padStart(2,'0');
+   b.className='clip'+(i===s.selected?' selected':'');
+   const label=custom&&!isAudioEditor()?'F'+(s.frames[2*i]+1)+' – F'+s.frames[2*i+1]:timestamp(start)+' – '+timestamp(end);
+   b.innerHTML='<div class="strip"><span class="num">'+n+'</span></div><div class="cliptext"><strong>Clip '+n+'</strong><span>'+label+'</span></div>';
+   if(s.media.thumb)b.firstChild.style.backgroundImage='url("'+s.media.thumb+'")';
+   if(custom)bindSequenceCut(b,[start,end],0);
+   b.onclick=e=>{if(custom&&e.detail)return;s.selected=i;$('video').currentTime=start;renderResults()};
+   box.append(b);
+  });
  }catch(e){box.className='note';box.textContent=e.message}
  }else if(task==='grid'){
  box.className='note';box.textContent='Upload the numbered tiles in ascending order, starting with post-001 at the bottom right.';
@@ -405,7 +409,7 @@ $('file').onchange=async()=>{
  if((song||kind==='audio')&&!m.audio)throw Error('Choose a file with an audio track.');
  if(!song&&kind!=='audio'&&!m.width)throw Error('Choose a file with a visual track.');
  if(kind==='story'&&!(m.duration>0))throw Error('Choose a video with a known duration.');
- if(kind==='story'||kind==='audio')Object.assign(s,{moving:null,firstCut:false,frames:[],past:[],future:[],track:'cuts',pane:kind==='audio'?'sound':'cuts'});
+ if(kind==='story'||kind==='audio')Object.assign(s,{moving:null,frames:[],past:[],future:[],track:'cuts',pane:kind==='audio'?'sound':'cuts'});
  if(kind==='audio')s.mode='none';
  if(kind==='grid')Object.assign(s,{x:.5,y:.5,zoom:1,pane:'grid'});
  if(kind==='loop')s.pane='sound';
@@ -520,12 +524,11 @@ $('export').onclick=async()=>{
  const data={task,id:s.media.id,mode:s.mode,length:s.length,count:s.count,rows:s.rows,cols:s.cols,portrait:s.portrait,keep:s.keep,x:s.x,y:s.y,zoom:s.zoom,key:s.key,tempo:s.tempo,song:s.song?.id};
  if(isSplitter()&&s.mode!=='none'){
   const boundaries=points(s);
-  if(window.mobileMedia)data.boundaries=boundaries;
   if(s.mode==='custom'){
-   data.firstCut=!!s.firstCut;
-   if(isAudioEditor())data.points=s.frames.map(i=>positionTime(s.media,i));
-   else data.frames=s.frames;
-  }
+   if(!boundaries.length||s.frames.length%2)throw Error(s.frames.length?'Set B to finish the clip before exporting.':'Set A and B to create a clip.');
+   data.ranges=boundaries;
+   if(!isAudioEditor())data.frames=s.frames;
+  }else if(window.mobileMedia)data.boundaries=boundaries;
  }
  data.sourceDuration=(task==='loop'?s.song:s.media)?.duration;s.busy=true;s.message='Exporting…';$('export').disabled=true;displayProgress(s,{label:'Preparing export'});$('status').scrollIntoView({block:'nearest'});
  s.download=await request('/export',JSON.stringify(data),{'Content-Type':'application/json','Accept':'application/x-ndjson'},event=>displayProgress(s,event));s.message='';
@@ -573,7 +576,7 @@ async function setupTimeline(){
   pending.className='primary';pending.id='pendingCut';
   pending.onclick=()=>markCut(s);
   $('cutEditor').replaceChildren(pending);
-  pending.textContent='Cut here · indexing frames';
+  pending.textContent='Set '+(m.pendingCuts?.length%2?'B':'A')+' · indexing frames';
   try{
    m.loading??=request('/frames',JSON.stringify({id:m.id})).then(result=>m.times=result.times);
    await m.loading;
@@ -585,7 +588,7 @@ async function setupTimeline(){
   if(current()!==s||s.media!==m||seek!==$('seek')||!$('cutEditor'))return;
  }
  seek.disabled=false;seek.max=lastPosition(m);seek.step=1;
- $('cutEditor').innerHTML='<div class="cuthead"><label for="frameNumber" class="fieldlabel">PLAYHEAD FRAME</label><div><button class="textbtn history" id="undo" aria-label="Undo cut edit" title="Undo (Ctrl+Z)">↶</button><button class="textbtn history" id="redo" aria-label="Redo cut edit" title="Redo (Ctrl+Y)">↷</button></div></div><div class="cutrow"><div class="inputrow"><input id="frameNumber" type="number" min="1" step="1" aria-label="Playhead frame"><span class="unit"></span></div><button class="secondary" id="addCut">Cut here</button></div><div class="playtime">Cut time <output id="playTime"></output></div><p class="hint">Tap a cut time to adjust it. Drag across a clip below to split it.</p><div id="cutList"></div>';
+ $('cutEditor').innerHTML='<div class="cuthead"><label for="frameNumber" class="fieldlabel">PLAYHEAD FRAME</label><div><button class="textbtn history" id="undo" aria-label="Undo cut edit" title="Undo (Ctrl+Z)">↶</button><button class="textbtn history" id="redo" aria-label="Redo cut edit" title="Redo (Ctrl+Y)">↷</button></div></div><div class="cutrow"><div class="inputrow"><input id="frameNumber" type="number" min="1" step="1" aria-label="Playhead frame"><span class="unit"></span></div><button class="secondary" id="addCut">Set A</button></div><div class="playtime">Cut time <output id="playTime"></output></div><p class="hint">Tap A or B to adjust it.</p><div id="cutList"></div>';
  const number=$('frameNumber'),audio=isAudioEditor();
  const steps=document.createElement('div');
  steps.className='cutSteps';
@@ -647,15 +650,14 @@ async function setupTimeline(){
  const commit=()=>{
   if(video.paused&&!number.reportValidity())return;
   const index=video.paused?enteredPosition():position();
-  addCut(index);
+  addCut(video.ended?lastPosition(m)+1:index);
  };
  number.onkeydown=e=>{if(e.key==='Enter')commit()};
  $('addCut').onclick=commit;
  $('undo').onclick=()=>cutHistory(false);$('redo').onclick=()=>cutHistory(true);
  syncCursor(positionAt(m,$('video').currentTime));paintCuts();
  for(const time of m.pendingCuts||[]){
-  const frame=positionAt(m,time);
-  if(frame>0&&!s.frames.includes(frame))addCut(frame);
+  addCut(time>=m.duration?lastPosition(m)+1:positionAt(m,time));
  }
  m.pendingCuts=[];
  renderResults();
@@ -665,37 +667,46 @@ function paintCuts(){
  const s=current();
  $('undo').disabled=!s.past.length;$('redo').disabled=!s.future.length;
  const moving=s.moving!=null;
- $('addCut').textContent=moving?'Move cut':'Cut here';
+ const index=moving?s.moving:s.frames.length,side=index%2?'B':'A';
+ $('addCut').textContent=moving?'Move '+side:'Set '+side+(side==='A'?' · Start clip':' · End clip');
  $('cancelMove').hidden=!moving;
- $('cutHint').textContent=moving?'Scrub or step to a new position, then tap Move cut.':s.frames.length?'Tap a cut time to adjust it. Use × to remove it.':'Drag the timeline or play, then tap Cut here.';
- if(s.firstCut&&!moving)$('cutHint').textContent=s.frames.length?'Clip 01 starts at '+timestamp(positionTime(s.media,s.frames[0]))+'. Earlier media is excluded.':'Add a cut to set the start of clip 01.';
+ $('rangeState').textContent='Clip '+String(1+Math.floor(index/2)).padStart(2,'0')+' · '+side;
+ $('cutHint').textContent=moving?'Choose a new position for '+side+'.':side==='A'?'Set A where the next clip begins.':'Start '+timestamp(cutTime(s,s.frames.at(-1)))+' · Set B where it ends.';
  const list=$('cutList'),marks=$('cutMarks');list.replaceChildren();marks.replaceChildren();
- for(const frame of s.frames){
+ s.frames.forEach((frame,i)=>{
+  if(i%2)return;
   const chip=document.createElement('div');chip.className='cutchip';
-  const jump=document.createElement('button');jump.textContent=(s.firstCut&&frame===s.frames[0]?'Start · ':'')+(isAudioEditor()?'':'F'+(frame+1)+' · ')+timestamp(positionTime(s.media,frame));jump.title='Adjust cut';jump.onclick=()=>{s.moving=frame;seekFrame(frame);paintCuts();if(compact.matches)$('mobilePane').scrollTop=0};
-  chip.classList.toggle('moving',s.moving===frame);
-  const remove=document.createElement('button');remove.textContent='×';remove.ariaLabel='Remove cut at '+jump.textContent;remove.onclick=()=>editCuts(s.frames.filter(f=>f!==frame));
-  chip.append(jump,remove);list.append(chip);
-  const tick=document.createElement('i');tick.style.left=100*frame/lastPosition(s.media)+'%';marks.append(tick);
- }
+  for(const j of [i,i+1]){
+   if(j>=s.frames.length)break;
+   const jump=document.createElement('button'),value=s.frames[j];
+   jump.textContent=(j%2?'B ':'A ')+timestamp(cutTime(s,value));
+   jump.onclick=()=>{s.moving=j;seekFrame(Math.min(lastPosition(s.media),value));paintCuts();if(compact.matches)$('mobilePane').scrollTop=0};
+   if(j===s.moving)chip.classList.add('moving');
+   chip.append(jump);
+   const tick=document.createElement('i');tick.style.left=100*cutTime(s,value)/s.media.duration+'%';marks.append(tick);
+  }
+  const remove=document.createElement('button');remove.textContent='×';remove.ariaLabel='Remove clip '+(i/2+1);
+  remove.onclick=()=>editCuts(s.frames.filter((_,j)=>j<i||j>i+1));
+  chip.append(remove);list.append(chip);
+ });
 }
 function editCuts(next){
- const s=current();s.moving=null;s.past.push(s.frames);s.future=[];s.frames=next;
+ const s=current();s.moving=null;s.past.push(s.frames);s.future=[];s.frames=next;s.selected=Math.max(0,Math.floor(next.length/2)-1);
  updateRuler($('video').currentTime);if(!s.busy)$('status').textContent='';paintCuts();renderResults();
 }
 function addCut(frame){
- const s=current();
- if(frame<=0||frame>lastPosition(s.media)||!Number.isInteger(frame)){$('cutHint').textContent=isAudioEditor()?'Choose a time inside the recording.':'Choose frame 2 or later to start a new clip.';return}
- if(s.moving===frame){s.moving=null;paintCuts();return}
- if(s.frames.includes(frame)){$('cutHint').textContent='There is already a cut here.';return}
- const next=s.frames.filter(value=>value!==s.moving);
- next.push(frame);
- editCuts(next.sort((a,b)=>a-b));
+ const s=current(),i=s.moving??s.frames.length,next=s.frames.slice();
+ const limit=lastPosition(s.media)+1;
+ if(!Number.isInteger(frame)||frame<0||frame>limit)return;
+ if(i%2?frame<=next[i-1]:frame>=(next[i+1]??limit)){
+  $('cutHint').textContent='B must come after A.';$('rangeState').textContent='B must follow A';return;
+ }
+ next[i]=frame;editCuts(next);
 }
 function cutHistory(redo){
  const s=current(),from=redo?s.future:s.past,to=redo?s.past:s.future;
  if(!from.length)return;
- s.moving=null;to.push(s.frames);s.frames=from.pop();paintCuts();renderResults();if(!s.busy)$('status').textContent='';
+ s.moving=null;to.push(s.frames);s.frames=from.pop();s.selected=Math.max(0,Math.floor(s.frames.length/2)-1);paintCuts();renderResults();if(!s.busy)$('status').textContent='';
 }
 document.addEventListener('keydown',e=>{
  if((compact.matches&&current().pane!=='cuts')||e.target.matches('input,textarea,select')||!$('undo')||$('cutEditor').hidden||!(e.ctrlKey||e.metaKey)||e.altKey)return;
@@ -751,7 +762,7 @@ function bindSequenceCut(card,boundaries,index){
  const media=current().media;
  card.classList.add('editable');
  let startX;
- card.title='Tap to seek or drag to split';
+ card.title='Tap to seek or drag to mark the next endpoint';
  const marker=document.createElement('span');
  marker.className='sequenceMarker';card.append(marker);
  function preview(event){
@@ -804,7 +815,7 @@ function addResets(s,box){
   reset(box.querySelector('.splitlabel'),'split settings',()=>{
    if(s.frames.length)s.past.push(s.frames);
    if(s.media)s.media.pendingCuts=[];
-   Object.assign(s,{mode:isAudioEditor()?'none':'fixed',length:60,count:3,moving:null,firstCut:false,frames:[],future:[],selected:0,track:'cuts'});
+   Object.assign(s,{mode:isAudioEditor()?'none':'fixed',length:60,count:3,moving:null,frames:[],future:[],selected:0,track:'cuts'});
    renderSettings();renderResults();
   });
  }
@@ -838,8 +849,8 @@ function markCut(s){
   s.mode='custom';renderSettings();renderResults();
  }
  if(compact.matches&&s.pane!=='cuts')openPane('cuts');
- if($('pendingCut'))$('pendingCut').textContent='Cut here · '+s.media.pendingCuts.length+' queued';
- if(isAudioEditor()||s.media.times)addCut(positionAt(s.media,time));
+ if($('pendingCut'))$('pendingCut').textContent='Set '+(s.media.pendingCuts.length%2?'B':'A')+' · '+s.media.pendingCuts.length+' queued';
+ if(isAudioEditor()||s.media.times)addCut($('video').ended?lastPosition(s.media)+1:positionAt(s.media,time));
 }
 function mountRuler(video,media){
  const s=current();
@@ -916,7 +927,7 @@ function updateRuler(time){
  $('clock').textContent=timestamp(time)+' / '+fmt(m.duration);
  const track=s.track||'cuts';
  const values=track==='cuts'?s.frames:m.cues[track];
- const signature=[track,start,span,s.mode,s.firstCut].join('/');
+ const signature=[track,start,span,s.mode].join('/');
  if(ruler.signature===signature&&ruler.values===values)return;
  ruler.signature=signature;ruler.values=values;
  $('timelineZoom').textContent=$('scaleText').textContent=m.magnification+'×';
@@ -926,10 +937,10 @@ function updateRuler(time){
   label.textContent=span<10?t.toFixed(2):fmt(t);
   label.style.left=percent(t);$('ticks').append(label);
  }
- const times=track==='cuts'?(s.mode==='custom'?s.frames.map(f=>positionTime(m,f)):[]):values.map(c=>c.time);
- for(const t of times){
+ const times=track==='cuts'?(s.mode==='custom'?s.frames.map(f=>cutTime(s,f)):[]):values.map(c=>c.time);
+ for(const [i,t] of times.entries()){
   if(t<start||t>start+span)continue;
-  const pin=document.createElement('i');if(track==='cuts'&&s.firstCut&&t===times[0])pin.className='startPin';pin.style.left=percent(t);$('pins').append(pin);
+  const pin=document.createElement('i');if(track==='cuts'&&i%2===0)pin.className='startPin';pin.style.left=percent(t);$('pins').append(pin);
  }
 }
 function editLyrics(media,refresh){

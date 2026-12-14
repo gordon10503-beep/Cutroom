@@ -10,7 +10,7 @@ The preview stays on screen as you change panels. Rotate the phone to put the pr
 
 | Tool | Panels |
 | --- | --- |
-| Story splitter | Choose **Cuts** to select a split mode or tap **Cut here** during playback. Open **Clips** to review the sequence. |
+| Story splitter | Choose **Cuts** to select a split mode or tap **Set A** during playback. Open **Clips** to review the sequence. |
 | Audio editor | Change pitch and tempo in **Sound**. Open **Split** for optional cuts. |
 | Photo grid | Set rows, columns, and aspect ratio in **Layout**. Use **Framing** for zoom and reset. Check **Order** before posting. |
 | GIF looper | Import a GIF at the top and add a soundtrack in **Sound**. Check the adjusted duration in **Output**. |
@@ -50,15 +50,15 @@ Choose **Story splitter** for numbered MP4 files or open **Audio editor** for 24
 | --- | --- |
 | Fixed duration | Enter a clip length in seconds. A 134-second source with a 60-second interval produces clips of 60, 60, and 14 seconds. |
 | Equal parts | Enter a clip count to divide the full duration evenly. |
-| Custom cuts | Scrub the player or type a position, then select **Cut here**. You can also drag directly on a clip in the sequence and release to split it, or right-click at the desired position. |
+| Custom cuts | Scrub the player or type a position, then select **Set A**. You can also drag directly on a clip in the sequence and release to mark the next endpoint, or right-click at the desired position. |
 
-With **Custom cuts**, choose **Start at → 00:00** to include the opening section or **First cut** to skip it. For example, with cuts at 10 and 25 seconds, **First cut** makes clip 01 run from 10 to 25 seconds. The earliest remaining marker always sets the start. You need at least one marker in this mode. Switching back to **00:00** restores the opening without changing your cuts.
+With **Custom cuts**, tap **Set A** at the beginning of a section and **Set B** at its end. The same button returns to **Set A** for the next clip. Selecting 0–10 seconds and 15–25 seconds exports two ten-second clips and skips the gap. Finish or undo a pending start before exporting.
 
-Video frame numbers start at 1. A cut at frame 34 starts the next clip at that frame. The **Cut time** readout shows its source timestamp down to milliseconds. After frame indexing, the frame-rate readout shows FPS and labels variable-rate footage with its average. Custom video cuts use the source frame timestamps, including for variable-frame-rate footage. Audio accepts positions in seconds to three decimal places and exports at the source sample rate.
+Video frame numbers start at 1. A is the first included frame. B is the first excluded frame. Set B at the end of playback to include the last frame. The **Cut time** readout shows its source timestamp down to milliseconds. After frame indexing, the frame-rate readout shows FPS and labels variable-rate footage with its average. Custom video cuts use the source frame timestamps, including for variable-frame-rate footage. Audio accepts positions in seconds to three decimal places and exports at the source sample rate.
 
-Drag the playbar and tap **Cut here** under the player. This switches to manual cuts. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move cut**. Use × to remove it. Tap a clip to seek or drag across it to split. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
+Drag the playbar and tap **Set A** under the player. This switches to manual cuts. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move A** or **Move B**. Use × to remove a pair. Tap a clip to seek or drag to mark the next endpoint. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
 
-You can also leave the video or song playing and tap **Cut here** repeatedly. The editor queues video taps while it reads the source frames. Use **+** and **−** to zoom around the playhead, drag the ruler to scrub, and press **Fit** to see the whole recording. Reset beside split mode clears manual cuts and restores the default mode. Pitch, tempo, clip length, and clip count have separate resets.
+You can also leave the video or song playing and tap the same button for each A and B. The editor queues video taps while it reads the source frames. Use **+** and **−** to zoom around the playhead, drag the ruler to scrub, and press **Fit** to see the whole recording. Reset beside split mode clears manual cuts and restores the default mode. Pitch, tempo, clip length, and clip count have separate resets.
 
 ## Mark captions and notes
 

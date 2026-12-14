@@ -67,12 +67,10 @@ def encode(*args, seconds=None, label="Encoding", offset=0, span=1):
     run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)])
 
 
-def clip_bounds(bounds, first_cut):
-    if first_cut:
-        if len(bounds) < 3:
-            raise ValueError("Add a cut to set the first clip's start.")
-        return bounds[1:]
-    return bounds
+def checked_ranges(pairs, limit):
+    if not pairs or len(pairs) > 1000 or any(not 0 <= a < b <= limit for a, b in pairs):
+        raise ValueError("Choose 1–1,000 complete A–B ranges within the source.")
+    return pairs
 
 
 def cuts(duration, data):
@@ -90,7 +88,7 @@ def cuts(duration, data):
         points = [0, *map(float, data["points"]), duration]
         if any(not math.isfinite(b) or b <= a for a, b in zip(points, points[1:])):
             raise ValueError("Cut points must increase and fall inside the video.")
-        return clip_bounds(points, data.get("firstCut"))
+        return points
     if count > 1000:
         raise ValueError("Choose fewer than 1,001 clips per export.")
     return [i * step for i in range(count)] + [duration]
@@ -120,24 +118,23 @@ def frame_times(path):
     return times
 
 
-def export_frame_clips(path, dest, indices, first_cut=False):
+def export_frame_clips(path, dest, indices):
     times = frame_times(path)
-    bounds = [0, *indices, len(times)]
-    if any(type(i) is not int or i <= j for j, i in zip(bounds, bounds[1:])):
-        raise ValueError("Cut frames must increase and fall inside the video.")
-    bounds = clip_bounds(bounds, first_cut)
+    if len(indices) % 2 or any(type(i) is not int for i in indices):
+        raise ValueError("Choose complete frame pairs.")
+    pairs = checked_ranges(list(zip(indices[::2], indices[1::2])), len(times))
     meta = probe(path)
-    for number, (first, stop) in enumerate(zip(bounds, bounds[1:]), 1):
+    for number, (first, stop) in enumerate(pairs, 1):
         start = times[first] if first else 0
         end = times[stop] if stop < len(times) else meta["duration"]
         video = f"trim=start_frame={first}:end_frame={stop},setpts=PTS-{start}/TB,pad=ceil(iw/2)*2:ceil(ih/2)*2"
         audio = ["-map", "0:a:0", "-af", f"atrim=start={start}:end={end},asetpts=PTS-{start}/TB"] if meta["audio"] else []
         encode("-i", path, "-map", "0:V:0", "-vf", video, *audio, "-fps_mode", "vfr",
                "-enc_time_base", "filter", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-               "-c:a", "aac", "-movflags", "+faststart", dest / f"clip-{number:03}.mp4", seconds=end-start, label=f"Clip {number} of {len(bounds)-1}", offset=(number-1)/(len(bounds)-1), span=1/(len(bounds)-1))
+               "-c:a", "aac", "-movflags", "+faststart", dest / f"clip-{number:03}.mp4", seconds=end-start, label=f"Clip {number} of {len(pairs)}", offset=(number-1)/(len(pairs)), span=1/(len(pairs)))
 
 
-def split_pcm(path, points, dest):
+def split_pcm(path, pairs, dest):
     """Stream mono/stereo PCM samples directly into the numbered WAV files."""
     try:
         source = wave.open(str(path), "rb")
@@ -147,15 +144,12 @@ def split_pcm(path, points, dest):
         if source.getnchannels() > 2 or source.getsampwidth() != 3:
             return False
         rate = source.getframerate()
-        bounds = [round(t * rate) for t in points[:-1]] + [source.getnframes()]
-        if bounds[0]:
-            if bounds[0] >= source.getnframes():
-                raise ValueError("The first cut is past the end of the edited audio.")
-            source.setpos(bounds[0])
-        for i, (first, stop) in enumerate(zip(bounds, bounds[1:]), 1):
+        for i, (a, b) in enumerate(pairs, 1):
+            first, stop = round(a * rate), min(round(b * rate), source.getnframes())
             if first >= stop:
                 raise ValueError("Each audio clip must contain at least one sample.")
-            report(f"Clip {i} of {len(bounds)-1}", (i-1)/(len(bounds)-1))
+            source.setpos(first)
+            report(f"Clip {i} of {len(pairs)}", (i-1)/(len(pairs)))
             with wave.open(str(dest / f"clip-{i:03}.wav"), "wb") as clip:
                 clip.setparams(source.getparams())
                 remaining = stop - first
@@ -170,7 +164,7 @@ def export(data, dest):
     path = files[data["id"]]
     task = data["task"]
     if task == "story" and data["mode"] == "custom" and "frames" in data:
-        export_frame_clips(path, dest, data["frames"], data.get("firstCut", False))
+        export_frame_clips(path, dest, data["frames"])
     elif task == "story":
         points = cuts(probe(path)["duration"], data)
         for i, (a, b) in enumerate(zip(points, points[1:]), 1):
@@ -182,16 +176,21 @@ def export(data, dest):
         meta = probe(path)
         if not meta["audio"]:
             raise ValueError("Choose a source with an audio track.")
-        points = cuts(meta["duration"], data)
+        duration = meta["duration"]
+        if data["mode"] == "custom" and "ranges" in data:
+            pairs = checked_ranges(data["ranges"], duration)
+        else:
+            points = cuts(duration, data)
+            pairs = list(zip(points, points[1:]))
         key, tempo = float(data.get("key", 0)), float(data.get("tempo", 1))
         if key != 0 or tempo != 1:
             adjusted = dest / "adjusted-source.wav"
             encode("-i", path, "-vn", "-af", audio_filter(key, tempo), "-c:a", "pcm_s24le", adjusted)
             path = adjusted
             meta = probe(path)
-            points = [t / tempo for t in points[:-1]] + [meta["duration"]]
-        if not split_pcm(path, points, dest):
-            for i, (start, end) in enumerate(zip(points, points[1:]), 1):
+            pairs = [(a / tempo, meta["duration"] if b == duration else b / tempo) for a, b in pairs]
+        if not split_pcm(path, pairs, dest):
+            for i, (start, end) in enumerate(pairs, 1):
                 rate = meta["sample_rate"]
                 first, stop = round(start * rate), round(end * rate)
                 if first >= stop:
