@@ -79,12 +79,14 @@ function render(){
  if(preview){preview.media.pause();preview.context?.close();preview=null}
 
  const t=tools[task], s=current();
+ document.body.dataset.tool=task;
  $('nav').innerHTML=Object.entries(tools).map(([k,v])=>'<button data-task="'+k+'" class="'+(k===task?'active':'')+'">'+icon(v[2])+v[0]+'</button>').join('');
  for(const b of $('nav').children)b.onclick=()=>{task=b.dataset.task;render()};
  $('title').textContent=$('crumb').textContent=t[0];$('subtitle').textContent=t[1];
  if(window.mobileMedia?.share&&!$('savedExports')){
   const b=document.createElement('button');b.className='secondary';b.id='savedExports';b.textContent='Saved exports';
-  b.onclick=()=>listExports($('status')).catch(error=>{$('status').textContent=error.message});document.querySelector('.local').before(b);
+  b.onclick=openLibrary;
+  document.querySelector('header .session').replaceWith(b);
  }
  $('import').innerHTML=icon('upload')+'Import '+t[3];$('settingsTitle').textContent=t[4];$('outputTitle').textContent=t[5];
  $('export').innerHTML=icon('download')+t[6];$('export').disabled=!!s.busy;
@@ -229,7 +231,7 @@ function renderResults(){
  box.textContent=task==='loop'?'The GIF repeats until the adjusted soundtrack ends.':'Export a WAV file with your pitch and tempo settings.';
  $('outputCount').textContent=(d&&speed>0?fmt(d/speed)+' · ':'')+(task==='loop'?'MP4':'WAV')}
 }
-function choose(song=false){selectingSong=song;$('file').accept=song||isAudioEditor()?'audio/*':task==='story'?'video/*':task==='grid'?'image/*':'image/gif';$('file').value='';$('file').click()}
+function choose(song=false){if(current().busy||current().importing)return;selectingSong=song;$('file').accept=song||isAudioEditor()?'audio/*':task==='story'?'video/*':task==='grid'?'image/*':'image/gif';$('file').value='';$('file').click()}
 function previewUrl(id){return window.mobileMedia?mobileMedia.preview(id):'/media/'+id}
 async function request(path,body,headers={},onProgress){
  if(window.mobileMedia)return mobileMedia.request(path,body,headers,onProgress);
@@ -247,7 +249,7 @@ async function request(path,body,headers={},onProgress){
  }
  const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed.');return data}
 $('file').onchange=async()=>{
- const f=$('file').files[0];if(!f)return;const s=current(), song=selectingSong, kind=task;s.message='Importing '+f.name+'…';if(s.download?.blob)URL.revokeObjectURL(s.download.url);s.download=null;$('status').textContent=s.message;
+ const f=$('file').files[0];if(!f)return;const s=current(), song=selectingSong, kind=task;if(s.busy||s.importing)return;s.importing=true;$('export').disabled=true;s.message='Importing '+f.name+'…';if(s.download?.blob)URL.revokeObjectURL(s.download.url);s.download=null;$('status').textContent=s.message;
  try{const m=await request('/upload',f,{'X-Tool':kind,'X-Extension':f.name.split('.').pop()});
  if((song||kind==='audio')&&!m.audio)throw Error('Choose a file with an audio track.');
  if(!song&&kind!=='audio'&&!m.width)throw Error('Choose a file with a visual track.');
@@ -255,7 +257,7 @@ $('file').onchange=async()=>{
  if(kind==='story'||kind==='audio')Object.assign(s,{frames:[],past:[],future:[]});
  if(kind==='audio')s.mode='none';
  if(kind==='grid')Object.assign(s,{x:.5,y:.5,zoom:1});
- window.mobileMedia?.release(s[song?'song':'media']?.id);m.name=f.name;s[song?'song':'media']=m;s.selected=0;s.message='';}catch(e){s.message=e.message}if(s===current())render();
+ window.mobileMedia?.release(s[song?'song':'media']?.id);m.name=f.name;s[song?'song':'media']=m;s.selected=0;s.message='';}catch(e){s.message=e.message}s.importing=false;if(s===current())render();
 };
 function displayProgress(s,event){
  s.progress=event;
@@ -273,32 +275,64 @@ function action(container,label,run){
  btn.onclick=async()=>{btn.disabled=true;try{await run()}catch(error){container.append(' '+error.message)}finally{btn.disabled=false}};
  container.append(btn);
 }
-async function listExports(container){
- container.querySelector('.exportList')?.remove();
- const list=document.createElement('div');list.className='exportList';container.append(list);
- const names=await mobileMedia.exportsList();if(!names.length)list.textContent='No saved exports yet.';
- list.scrollIntoView({block:'nearest'});
- for(const name of names)action(list,name,()=>mobileMedia.share({path:'Cutroom/'+name}));
+function openLibrary(){
+ const dialog=document.createElement('dialog');
+ dialog.className='library';
+ dialog.innerHTML='<div class="panelhead"><h2>Saved exports</h2><button class="secondary">Close</button></div><div class="exportList">Loading…</div>';
+ document.body.append(dialog);
+ dialog.querySelector('button').onclick=()=>dialog.close();
+ dialog.onclose=()=>dialog.remove();
+ dialog.showModal();
+ const list=dialog.querySelector('.exportList');
+ mobileMedia.exportsList().then(names=>{
+  list.textContent=names.length?'':'Your exported files will appear here.';
+  for(const name of names){
+   const row=document.createElement('div');
+   row.className='savedRow';
+   const title=document.createElement('strong');
+   title.textContent=name;
+   row.append(title);
+   if(mobileMedia.downloads)action(row,'Download',async()=>{
+    const saved=await mobileMedia.downloads.download({name});
+    if(saved?.location)row.querySelector('small').textContent='Saved to '+saved.location;
+   });
+   action(row,'Share',()=>mobileMedia.share({path:'Cutroom/'+name}));
+   row.append(document.createElement('small'));
+   list.append(row);
+  }
+ }).catch(error=>{list.textContent=error.message});
 }
 function showDownload(s){
  const file=s.download,container=$('status');container.textContent='Export saved. ';
  if(file.path){
-  action(container,'Share file',()=>mobileMedia.share(file));
-  action(container,'Open export folder',()=>listExports(container));
+  const message=document.createElement('div');
+  message.textContent=file.location?'Saved to '+file.location:'Saved in Cutroom';
+  const name=document.createElement('div');name.className='meta';name.textContent=file.name;
+  container.replaceChildren(message,name);
+  if(file.warning)container.append(file.warning);
+  if(mobileMedia.downloads){
+   if(file.location==='Downloads/Cutroom')action(container,'Open Downloads',()=>mobileMedia.downloads.open());
+   action(container,'Save as…',async()=>{
+    const copy=await mobileMedia.downloads.download({name:file.name,choose:true});
+    if(copy?.location)message.textContent='Saved to '+copy.location;
+   });
+  }else action(container,'Saved exports',openLibrary);
+  action(container,'Share',()=>mobileMedia.share(file));
+  container.scrollIntoView({block:'nearest'});
  }else{
   const a=document.createElement('a');a.href=file.url;a.download=file.name;a.textContent='Download '+file.name;container.append(a);
   if(file.folderId)action(container,'Open export folder',()=>request('/open-folder',JSON.stringify({id:file.folderId})));
  }
 }
 $('export').onclick=async()=>{
- const s=current();if(s.busy)return;if(s.download?.blob)URL.revokeObjectURL(s.download.url);s.download=null;
+ const s=current();if(s.busy||s.importing)return;if(s.download?.blob)URL.revokeObjectURL(s.download.url);s.download=null;
  try{if(!s.media)throw Error('Import your '+tools[task][3]+' first.');if(task==='loop'&&!s.song)throw Error('Import a soundtrack first.');
  const data={task,id:s.media.id,mode:s.mode,length:s.length,count:s.count,rows:s.rows,cols:s.cols,portrait:s.portrait,x:s.x,y:s.y,zoom:s.zoom,key:s.key,tempo:s.tempo,song:s.song?.id};
  if(isSplitter()&&s.mode!=='none'){const boundaries=points(s);if(window.mobileMedia)data.boundaries=boundaries;if(s.mode==='custom'){if(isAudioEditor())data.points=boundaries.slice(1,-1);else data.frames=s.frames}}
- data.sourceDuration=(task==='loop'?s.song:s.media)?.duration;s.busy=true;s.message='Exporting…';$('export').disabled=true;displayProgress(s,{label:'Preparing export'});
+ data.sourceDuration=(task==='loop'?s.song:s.media)?.duration;s.busy=true;s.message='Exporting…';$('export').disabled=true;displayProgress(s,{label:'Preparing export'});$('status').scrollIntoView({block:'nearest'});
  s.download=await request('/export',JSON.stringify(data),{'Content-Type':'application/json','Accept':'application/x-ndjson'},event=>displayProgress(s,event));s.message='';
  if(current()===s){showDownload(s);if(s.download.blob)$('status').querySelector('a').click()}
- }catch(e){s.message=e.message;if(s===current())$('status').textContent=e.message}
+ }catch(e){s.message=e.message;if(s===current()){$('status').textContent=e.message;$('status').scrollIntoView({block:'nearest'})}}
  finally{s.busy=false;if(s===current())$('export').disabled=false}
 };
 $('import').onclick=()=>choose();for(const id of ['monitor','sliders','layers'])$(id).innerHTML=icon(id);render();

@@ -47,7 +47,7 @@ Use **Audio editor** to export the adjusted soundtrack by itself as a 24-bit WAV
 
 **Windows x64.** Extract the entire portable ZIP, then open `Cutroom.exe`. Keep the small Cutroom window open while editing. The distribution includes Python, Pillow, FFmpeg and FFprobe. To rebuild on Windows with those tools installed, install PyInstaller with `python -m pip install pyinstaller` and run `.\scripts\build-windows.ps1` from PowerShell. The app folder is written to `dist/Cutroom`.
 
-**Android.** Install the debug APK on your phone for personal testing. The app works independently of the PC. The progress bar shows rendering and saving. Finished exports are saved on the device. Use **Open export folder** or **Saved exports** to browse them, and **Share file** to send one to another app. To rebuild, install Node.js 22+, JDK 21, and Android SDK Platform 35. Run the following commands from the repository root, then find the APK at `android/app/build/outputs/apk/debug/app-debug.apk`.
+**Android.** Install the debug APK on your phone for personal testing. The app works independently of the PC. On Android 10 and newer, exports automatically appear under **Files → Downloads → Cutroom**. Tap **Open Downloads** to browse downloads or **Save as…** to choose another location. Older Android versions open the system file picker. The **Saved exports** button opens your in-app history. Tap **Download** on any previous export to save a public copy, or **Share** to send it directly. If the download fails, use **Save as…** on the completed export. To rebuild, install Node.js 22+, JDK 21, and Android SDK Platform 35. Run the following commands from the repository root, then find the APK at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ```powershell
 npm ci

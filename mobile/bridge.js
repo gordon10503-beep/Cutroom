@@ -1,8 +1,9 @@
 import {Zip,ZipPassThrough} from 'fflate';
-import {Capacitor} from '@capacitor/core';
+import {Capacitor,registerPlugin} from '@capacitor/core';
 import {Filesystem, Directory} from '@capacitor/filesystem';
 import {Share} from '@capacitor/share';
 
+const downloads=Capacitor.getPlatform()==='android'?registerPlugin('CutroomDownloads'):null;
 const sources=new Map();
 function job(operation,payload,onProgress){
  return new Promise((resolve,reject)=>{
@@ -65,7 +66,15 @@ async function request(route,body,headers,onProgress){
   await Filesystem.deleteFile({path:temp,directory}).catch(()=>{});
   throw Error('Could not save export: '+error.message);
  }
- return {name:finalName,path};
+ const result={name:finalName,path};
+ if(downloads){
+  onProgress?.({label:'Saving to Downloads'});
+  try{
+   const saved=await downloads.download({name:finalName});
+   result.location=saved?.location;
+  }catch(error){result.warning=error.message}
+ }
+ return result;
 }
 const directory=Capacitor.getPlatform()==='android'?Directory.External:Directory.Documents;
 async function share({path}){
@@ -77,7 +86,6 @@ async function exportsList(){
  const {files}=await Filesystem.readdir({path:'Cutroom',directory});
  return files.filter(f=>f.type==='file'&&!f.name.endsWith('.partial')).map(f=>f.name).sort().reverse();
 }
-window.mobileMedia={request,preview,exportsList,share:Capacitor.isNativePlatform()?share:null,release(id){
+window.mobileMedia={downloads,request,preview,exportsList,share:Capacitor.isNativePlatform()?share:null,release(id){
  const source=sources.get(id);if(source){URL.revokeObjectURL(source.url);sources.delete(id)}
 }};
-
