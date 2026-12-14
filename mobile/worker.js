@@ -1,4 +1,4 @@
-importScripts('ffmpeg-core.js','fflate.js');
+importScripts('ffmpeg-core.js');
 function audioFilter(key,speed,rate){
  const pitch=2**(Number(key)/12),tempo=Number(speed);
  if(!(pitch>0&&tempo>0&&Number.isFinite(pitch)&&Number.isFinite(tempo)))throw Error('Choose a finite pitch and positive tempo.');
@@ -65,8 +65,7 @@ async function processMedia({file,song,operation,options}){
   }
   if(d.mode==='none')return blob(track,'audio/wav');
  }
- const chunks=[],bounds=d.boundaries;
- const zip=new fflate.Zip((error,bytes)=>{if(error)throw error;chunks.push(bytes)});
+ const bounds=d.boundaries;
  for(let i=0;i<bounds.length-1;i++){
   const start=bounds[i],end=bounds[i+1],name='clip-'+String(i+1).padStart(3,'0');
   phase='Clip '+(i+1)+' of '+(bounds.length-1);
@@ -84,9 +83,14 @@ async function processMedia({file,song,operation,options}){
    const trim=i===bounds.length-2?[]:['-af','atrim=end_sample='+(stop-first)];
    encode('-ss',first/rate,'-i',track,...trim,'-c:a','pcm_s24le',output);
   }
-  const entry=new fflate.ZipPassThrough(output);zip.add(entry);
-  entry.push(fs.readFile(output),true);fs.unlink(output);
+  // Wait for storage before rendering the next clip to bound peak memory.
+  const bytes=fs.readFile(output);
+  fs.unlink(output);
+  await new Promise(resolve=>{
+   self.onmessage=resolve;
+   self.postMessage({part:{name:output,bytes}},[bytes.buffer]);
+  });
  }
- zip.end();return new Blob(chunks,{type:'application/zip'});
+ return null;
 }
 

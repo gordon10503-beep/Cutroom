@@ -33,6 +33,7 @@ public class DownloadsPlugin extends Plugin {
     private String type(File file) {
         if (file.getName().endsWith(".wav")) return "audio/wav";
         if (file.getName().endsWith(".mp4")) return "video/mp4";
+        if (file.getName().endsWith(".jpg")) return "image/jpeg";
         return "application/zip";
     }
 
@@ -52,6 +53,10 @@ public class DownloadsPlugin extends Plugin {
         Uri destination = null;
         try {
             File file = source(call);
+            if (Build.VERSION.SDK_INT < 29 && call.getBoolean("batch", false)) {
+                call.resolve();
+                return;
+            }
             if (Build.VERSION.SDK_INT < 29 || call.getBoolean("choose", false)) {
                 Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(type(file))
                     .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, file.getName());

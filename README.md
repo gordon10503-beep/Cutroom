@@ -21,7 +21,7 @@ The launcher chooses a free local port and opens your default browser. For a spe
 
 ## Split video or audio
 
-Choose **Story splitter** for numbered MP4 files or open **Audio editor** for 24-bit PCM WAV files. Audio starts in **No cut** and exports one WAV. Select a split mode to export a ZIP of numbered clips with your pitch and tempo settings. Place cuts on the source timeline. For example, the first 60 seconds of the source becomes about 30 seconds at 2× tempo.
+Choose **Story splitter** for numbered MP4 files or open **Audio editor** for 24-bit PCM WAV files. Audio starts in **No cut** and exports one WAV. On mobile, a split export saves individual numbered clips and offers **Share all**. Windows exports a ZIP of numbered clips with your pitch and tempo settings. Place cuts on the source timeline. For example, the first 60 seconds of the source becomes about 30 seconds at 2× tempo.
 
 | Mode | How to use it |
 | --- | --- |
@@ -47,7 +47,7 @@ Use **Audio editor** to export the adjusted soundtrack by itself as a 24-bit WAV
 
 **Windows x64.** Extract the entire portable ZIP, then open `Cutroom.exe`. Keep the small Cutroom window open while editing. The distribution includes Python, Pillow, FFmpeg and FFprobe. To rebuild on Windows with those tools installed, install PyInstaller with `python -m pip install pyinstaller` and run `.\scripts\build-windows.ps1` from PowerShell. The app folder is written to `dist/Cutroom`.
 
-**Android.** Install the debug APK on your phone for personal testing. The app works independently of the PC. On Android 10 and newer, exports automatically appear under **Files → Downloads → Cutroom**. Tap **Open Downloads** to browse downloads or **Save as…** to choose another location. Older Android versions open the system file picker. The **Saved exports** button opens your in-app history. Tap **Download** on any previous export to save a public copy, or **Share** to send it directly. If the download fails, use **Save as…** on the completed export. To rebuild, install Node.js 22+, JDK 21, and Android SDK Platform 35. Run the following commands from the repository root, then find the APK at `android/app/build/outputs/apk/debug/app-debug.apk`.
+**Android.** Install the debug APK on your phone for personal testing. The app works independently of the PC. On Android 10 and newer, exports automatically appear under **Files → Downloads → Cutroom**. Tap **Open Downloads** to browse downloads or **Save as…** to choose another location. Older Android versions use the system file picker for single files and **Saved exports** for batches. The **Saved exports** button opens your in-app history. Tap **Download** on any previous export to save a public copy, or **Share** to send it directly. If the download fails, use **Save as…** on the completed export. To rebuild, install Node.js 22+, JDK 21, and Android SDK Platform 35. Run the following commands from the repository root, then find the APK at `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ```powershell
 npm ci

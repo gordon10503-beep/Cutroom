@@ -5,16 +5,27 @@ import {Share} from '@capacitor/share';
 
 const downloads=Capacitor.getPlatform()==='android'?registerPlugin('CutroomDownloads'):null;
 const sources=new Map();
-function job(operation,payload,onProgress){
+function job(operation,payload,onProgress,savePart){
  return new Promise((resolve,reject)=>{
   const worker=new Worker('worker.js');
-  worker.onmessage=({data})=>{if(data.progress){onProgress?.(data.progress);return}worker.terminate();if(data.error)reject(Error(data.error));else resolve(data.value)};
+  worker.onmessage=async({data})=>{
+   if(data.progress){onProgress?.(data.progress);return}
+   if(data.part){
+    try{
+     await savePart(data.part.name,new Blob([data.part.bytes]));
+     worker.postMessage('saved');
+    }catch(error){worker.terminate();reject(error)}
+    return;
+   }
+   worker.terminate();
+   if(data.error)reject(Error(data.error));else resolve(data.value);
+  };
   worker.onerror=e=>{worker.terminate();reject(Error(e.message||'The media worker stopped.'))};
   worker.postMessage({operation,...payload});
  });
 }
 function preview(id){return id==='sample'?'assets/alpine-session.mp4':sources.get(id).url}
-async function grid(file,options,onProgress){
+async function grid(file,options,onProgress,savePart){
  const img=await createImageBitmap(file);
  try{
   const {rows,cols,portrait,x,y,zoom}=options;
@@ -24,15 +35,13 @@ async function grid(file,options,onProgress){
   const scale=Math.min(img.width/(cols*canvas.width),img.height/(rows*canvas.height))/zoom;
   const w=canvas.width*scale,h=canvas.height*scale;
   const left=(img.width-cols*w)*x,top=(img.height-rows*h)*y;
-  const chunks=[];const zip=new Zip((error,bytes)=>{if(error)throw error;chunks.push(bytes)});
-  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  for(let index=0;index<rows*cols;index++){
+   const r=Math.floor(index/cols),c=index%cols;
    onProgress?.({label:"Tile "+(r*cols+c+1)+" of "+rows*cols,fraction:(r*cols+c)/(rows*cols)});
    ctx.drawImage(img,left+w*c,top+h*r,w,h,0,0,canvas.width,canvas.height);
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
-   const entry=new ZipPassThrough('post-'+String(rows*cols-r*cols-c).padStart(3,'0')+'.jpg');
-   zip.add(entry);entry.push(new Uint8Array(await blob.arrayBuffer()),true);
+   await savePart('post-'+String(rows*cols-index).padStart(3,'0')+'.jpg',blob);
   }
-  zip.end();return new Blob(chunks,{type:'application/zip'});
  } finally{img.close()}
 }
 async function request(route,body,headers,onProgress){
@@ -48,14 +57,46 @@ async function request(route,body,headers,onProgress){
  const file=sources.get(options.id)?.file??new File([await (await fetch('assets/alpine-session.mp4')).blob()],'sample.mp4');
  if(route==='/frames')return job('frames',{file});
  const {task}=options;
- const blob=task==='grid'?await grid(file,options,onProgress):await job('export',{file,song:sources.get(options.song)?.file,options},onProgress);
- const name=task==='grid'?'profile-grid.zip':task==='story'?'story-clips.zip':task==='loop'?'cover-loop.mp4':options.mode==='none'?'audio-mix.wav':'audio-clips.zip';
- if(!Capacitor.isNativePlatform())return {url:URL.createObjectURL(blob),name,blob};
+ const native=Capacitor.isNativePlatform();
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+ const total=task==='grid'?options.rows*options.cols:options.boundaries?.length-1;
+ const files=[],chunks=[];
+ const zip=!native&&total?new Zip((error,bytes)=>{if(error)throw error;chunks.push(bytes)}):null;
+ async function savePart(name,blob){
+  if(zip){
+   const entry=new ZipPassThrough(name);
+   zip.add(entry);entry.push(new Uint8Array(await blob.arrayBuffer()),true);
+   return;
+  }
+  const label='Saving file '+(files.length+1)+' of '+total;
+  const saved=await saveFile(blob,stamp,name,onProgress,label,total>1);
+  files.push(saved);
+ }
+ let blob;
+ try{
+  if(task==='grid')await grid(file,options,onProgress,savePart);
+  else blob=await job('export',{file,song:sources.get(options.song)?.file,options},onProgress,savePart);
+ }catch(error){
+  if(files.length)throw Error(files.length+' of '+total+' files saved. See Saved exports. '+error.message);
+  throw error;
+ }
+ if(files.length){
+  files.sort((a,b)=>a.name.localeCompare(b.name));
+  if(files.length===1)return files[0];
+  const location=files.every(f=>f.location==='Downloads/Cutroom')?'Downloads/Cutroom':null;
+  const missing=files.filter(f=>f.warning).length;
+  return {files,location,warning:missing?missing+' files saved only in Cutroom. Tap Saved exports to retry.':''};
+ }
+ const name=task==='grid'?'profile-grid.zip':task==='story'?'story-clips.zip':task==='loop'?'cover-loop.mp4':options.mode==='none'?'audio-mix.wav':'audio-clips.zip';
+ if(zip){zip.end();blob=new Blob(chunks,{type:'application/zip'})}
+ if(!native)return {url:URL.createObjectURL(blob),name,blob};
+ return saveFile(blob,stamp,name,onProgress,'Saving export',false);
+}
+async function saveFile(blob,stamp,name,onProgress,label,batch){
  const finalName=stamp+'-'+name,path='Cutroom/'+finalName,temp=path+'.partial';
  try{
   for(let offset=0;offset<blob.size;offset+=786432){
-   onProgress?.({label:'Saving export',fraction:offset/blob.size});
+   onProgress?.({label,fraction:offset/blob.size});
    const chunk=blob.slice(offset,offset+786432);
    const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(reader.error);reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(chunk)});
    const args={path:temp,directory,data:encoded,recursive:true};
@@ -70,21 +111,24 @@ async function request(route,body,headers,onProgress){
  if(downloads){
   onProgress?.({label:'Saving to Downloads'});
   try{
-   const saved=await downloads.download({name:finalName});
+   const saved=await downloads.download({name:finalName,batch});
    result.location=saved?.location;
   }catch(error){result.warning=error.message}
  }
  return result;
 }
 const directory=Capacitor.getPlatform()==='android'?Directory.External:Directory.Documents;
-async function share({path}){
- const {uri}=await Filesystem.getUri({path,directory});
- try{await Share.share({files:[uri]})}catch(e){if(!/cancel/i.test(e.message))throw e}
+async function share(result){
+ const files=await Promise.all((result.files||[result]).map(async({path})=>{
+  const {uri}=await Filesystem.getUri({path,directory});
+  return uri;
+ }));
+ try{await Share.share({files})}catch(e){if(!/cancel/i.test(e.message))throw e}
 }
 async function exportsList(){
  await Filesystem.mkdir({path:'Cutroom',directory,recursive:true}).catch(()=>{});
  const {files}=await Filesystem.readdir({path:'Cutroom',directory});
- return files.filter(f=>f.type==='file'&&!f.name.endsWith('.partial')).map(f=>f.name).sort().reverse();
+ return files.filter(f=>f.type==='file'&&!f.name.endsWith('.partial')).map(f=>f.name).sort((a,b)=>b.slice(0,24).localeCompare(a.slice(0,24))||a.localeCompare(b));
 }
 window.mobileMedia={downloads,request,preview,exportsList,share:Capacitor.isNativePlatform()?share:null,release(id){
  const source=sources.get(id);if(source){URL.revokeObjectURL(source.url);sources.delete(id)}

@@ -339,7 +339,14 @@ function openLibrary(){
 }
 function showDownload(s){
  const file=s.download,container=$('status');container.textContent='Export saved. ';
- if(file.path){
+ if(file.files){
+  container.textContent=file.files.length+' files saved '+(file.location?'to '+file.location:'in Cutroom')+'. ';
+  if(file.warning)container.append(file.warning);
+  if(file.location)action(container,'Open Downloads',()=>mobileMedia.downloads.open());
+  action(container,'Share all',()=>mobileMedia.share(file));
+  action(container,'Saved exports',openLibrary);
+  container.scrollIntoView({block:'nearest'});
+ }else if(file.path){
   const message=document.createElement('div');
   message.textContent=file.location?'Saved to '+file.location:'Saved in Cutroom';
   const name=document.createElement('div');name.className='meta';name.textContent=file.name;
