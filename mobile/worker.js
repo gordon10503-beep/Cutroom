@@ -74,7 +74,8 @@ async function processMedia({file,song,operation,options}){
   const output=name+(d.task==='story'?'.mp4':'.wav');
   if(d.task==='story'){
    if(d.mode==='custom'){
-    const first=i?d.frames[i-1]:0, stop=d.frames[i];
+    const index=i+(d.firstCut?1:0);
+    const first=index?d.frames[index-1]:0, stop=d.frames[index];
     const trim='trim=start_frame='+first+(stop===undefined?'':':end_frame='+stop)+',setpts=PTS-STARTPTS,pad=ceil(iw/2)*2:ceil(ih/2)*2';
     encode('-i',input,'-map','0:V:0','-map','0:a:0?','-vf',trim,'-af','atrim=start='+start+':end='+end+',asetpts=PTS-STARTPTS','-vsync','vfr',...video.slice(2),output);
    }else encode('-ss',start,'-i',input,'-t',end-start,'-map','0:V:0','-map','0:a:0?',...video,output);

@@ -67,6 +67,14 @@ def encode(*args, seconds=None, label="Encoding", offset=0, span=1):
     run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)])
 
 
+def clip_bounds(bounds, first_cut):
+    if first_cut:
+        if len(bounds) < 3:
+            raise ValueError("Add a cut to set the first clip's start.")
+        return bounds[1:]
+    return bounds
+
+
 def cuts(duration, data):
     if data["mode"] == "fixed":
         step = float(data["length"])
@@ -82,7 +90,7 @@ def cuts(duration, data):
         points = [0, *map(float, data["points"]), duration]
         if any(not math.isfinite(b) or b <= a for a, b in zip(points, points[1:])):
             raise ValueError("Cut points must increase and fall inside the video.")
-        return points
+        return clip_bounds(points, data.get("firstCut"))
     if count > 1000:
         raise ValueError("Choose fewer than 1,001 clips per export.")
     return [i * step for i in range(count)] + [duration]
@@ -112,11 +120,12 @@ def frame_times(path):
     return times
 
 
-def export_frame_clips(path, dest, indices):
+def export_frame_clips(path, dest, indices, first_cut=False):
     times = frame_times(path)
     bounds = [0, *indices, len(times)]
     if any(type(i) is not int or i <= j for j, i in zip(bounds, bounds[1:])):
         raise ValueError("Cut frames must increase and fall inside the video.")
+    bounds = clip_bounds(bounds, first_cut)
     meta = probe(path)
     for number, (first, stop) in enumerate(zip(bounds, bounds[1:]), 1):
         start = times[first] if first else 0
@@ -139,6 +148,10 @@ def split_pcm(path, points, dest):
             return False
         rate = source.getframerate()
         bounds = [round(t * rate) for t in points[:-1]] + [source.getnframes()]
+        if bounds[0]:
+            if bounds[0] >= source.getnframes():
+                raise ValueError("The first cut is past the end of the edited audio.")
+            source.setpos(bounds[0])
         for i, (first, stop) in enumerate(zip(bounds, bounds[1:]), 1):
             if first >= stop:
                 raise ValueError("Each audio clip must contain at least one sample.")
@@ -157,7 +170,7 @@ def export(data, dest):
     path = files[data["id"]]
     task = data["task"]
     if task == "story" and data["mode"] == "custom" and "frames" in data:
-        export_frame_clips(path, dest, data["frames"])
+        export_frame_clips(path, dest, data["frames"], data.get("firstCut", False))
     elif task == "story":
         points = cuts(probe(path)["duration"], data)
         for i, (a, b) in enumerate(zip(points, points[1:]), 1):

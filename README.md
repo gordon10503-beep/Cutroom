@@ -52,6 +52,8 @@ Choose **Story splitter** for numbered MP4 files or open **Audio editor** for 24
 | Equal parts | Enter a clip count to divide the full duration evenly. |
 | Custom cuts | Scrub the player or type a position, then select **Cut here**. You can also drag directly on a clip in the sequence and release to split it, or right-click at the desired position. |
 
+With **Custom cuts**, choose **Start at → 00:00** to include the opening section or **First cut** to skip it. For example, with cuts at 10 and 25 seconds, **First cut** makes clip 01 run from 10 to 25 seconds. The earliest remaining marker always sets the start. You need at least one marker in this mode. Switching back to **00:00** restores the opening without changing your cuts.
+
 Video frame numbers start at 1. A cut at frame 34 starts the next clip at that frame. The **Cut time** readout shows its source timestamp down to milliseconds. After frame indexing, the frame-rate readout shows FPS and labels variable-rate footage with its average. Custom video cuts use the source frame timestamps, including for variable-frame-rate footage. Audio accepts positions in seconds to three decimal places and exports at the source sample rate.
 
 Drag the playbar and tap **Cut here** under the player. This switches to manual cuts. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move cut**. Use × to remove it. Tap a clip to seek or drag across it to split. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
@@ -59,6 +61,10 @@ Drag the playbar and tap **Cut here** under the player. This switches to manual 
 You can also leave the video or song playing and tap **Cut here** repeatedly. The editor queues video taps while it reads the source frames. Use **+** and **−** to zoom around the playhead, drag the ruler to scrub, and press **Fit** to see the whole recording. Reset beside split mode clears manual cuts and restores the default mode. Pitch, tempo, clip length, and clip count have separate resets.
 
 ## Mark captions and notes
+
+In **Captions → Lyrics**, paste the song or choose **Import TXT** to open a UTF-8 text file. Choose **Use lyrics**. Each nonblank line becomes one caption. Lines fill existing caption times in order, and the button shows the next line to time. Start playback and tap **Next caption** when each line begins. You can also mark the times first and import lyrics afterward.
+
+**Clear** removes the caption timestamps and keeps linked lyrics for another take. To unlink the lyrics, empty the text box and choose **Unlink lyrics**. The SRT contains only timed captions.
 
 Choose **Captions** or **Notes** below the ruler. Tap **Next caption** or **Mark note** during playback, then fill in the text. Select a timestamp to jump back to it. Each caption ends at the next marker or the end of the source. Export captions as a separate SRT file and notes as timestamped text. Both use source time, before any tempo change. Save these before replacing the source or reloading.
 
@@ -97,4 +103,4 @@ The mobile apps bundle FFmpeg WebAssembly locally. The editor starts a worker wh
 
 Mobile pitch and tempo changes use sample-rate conversion and FFmpeg tempo filters. Windows uses Rubber Band. Preview support for imported media depends on the codecs supported by the device WebView.
 
-The included 2:14 demo uses an [alpine landscape photograph from Unsplash](https://images.unsplash.com/photo-1470770841072-f978cf4d019e).
+Story splitter opens with a 2:14 demo at 24 fps. An original 120 BPM instrumental plays over an [alpine landscape photograph from Unsplash](https://images.unsplash.com/photo-1470770841072-f978cf4d019e). The four beat markers advance every half second. Audio editor opens with the same soundtrack. The two tools keep independent cuts and captions.

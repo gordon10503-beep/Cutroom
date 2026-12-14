@@ -25,8 +25,8 @@ const tools = {
  audio:['Audio editor','Adjust pitch and tempo independently.','audio','audio','Audio settings','Audio output','Export audio']
 };
 const states = {
- story:{media:{id:'sample',name:'Alpine session.mp4',duration:134,width:1280,height:720,thumb:'/assets/alpine.jpg'},mode:'fixed',length:60,count:3,frames:[],past:[],future:[],selected:0},
- grid:{keep:false,rows:3,cols:3,portrait:true,x:.5,y:.5,zoom:1},loop:{key:0,tempo:1},audio:{key:0,tempo:1,mode:'none',length:60,count:3,frames:[],past:[],future:[],selected:0}
+ story:{media:{id:'sample',name:'Alpine session · Demo.mp4',duration:134,width:960,height:540,audio:true,thumb:'/assets/alpine.jpg',times:Array.from({length:3216},(_,i)=>i/24)},mode:'fixed',length:60,count:3,frames:[],past:[],future:[],selected:0},
+ grid:{keep:false,rows:3,cols:3,portrait:true,x:.5,y:.5,zoom:1},loop:{key:0,tempo:1},audio:{media:{id:'sample',name:'Alpine session · Demo audio',duration:134,audio:true},key:0,tempo:1,mode:'none',length:60,count:3,frames:[],past:[],future:[],selected:0}
 };
 let task='story', selectingSong=false;
 const current=()=>states[task];
@@ -237,7 +237,7 @@ function renderSettings(){
   '<div class="inputrow"><select id="splitMode">'+modes.map(([key,label])=>
    '<option value="'+key+'"'+(s.mode===key?' selected':'')+'>'+label+'</option>').join('')+'</select></div>';
  if(s.mode==='custom'){
-  if(!s.media)html+='<p class="hint">Import audio to place cuts.</p>';
+  html+='<div class="field startField"><label class="fieldlabel" for="startAt">START AT</label><div class="inputrow"><select id="startAt"><option value="zero">00:00</option><option value="first">First cut</option></select></div></div>';
  }else if(s.mode!=='none'){
   const k=s.mode==='fixed'?'length':'count';
   html+='<div class="field">'+field(k,k==='length'?'CLIP LENGTH':'NUMBER OF CLIPS',s[k],k==='length'?'sec':'clips')+'</div>';keys.push(k);
@@ -319,6 +319,15 @@ function renderSettings(){
   setupTimeline();
   selectTrack(s.track||'cuts');
  }
+ if($('startAt')){
+  $('startAt').value=s.firstCut?'first':'zero';
+  $('startAt').onchange=e=>{
+   s.firstCut=e.target.value==='first';s.selected=0;
+   if(!s.busy)$('status').textContent='';
+   if($('cutHint'))paintCuts();
+   renderResults();
+  };
+ }
  if($('splitMode'))$('splitMode').onchange=e=>{
   s.mode=e.target.value;s.track='cuts';s.pane='cuts';
   if(s.media&&s.mode!=='custom')s.media.pendingCuts=[];
@@ -339,7 +348,11 @@ function renderSettings(){
 }
 function points(s){
  const d=s.media.duration;
- if(s.mode==='custom'){if(!isAudioEditor()&&!s.media.times)throw Error('Reading video frames…');return [0,...s.frames.map(i=>positionTime(s.media,i)),d]}
+ if(s.mode==='custom'){
+  if(!isAudioEditor()&&!s.media.times)throw Error('Reading video frames…');
+  if(s.firstCut&&!s.frames.length)throw Error('Add a cut to set the start of clip 01.');
+  return [...(s.firstCut?[]:[0]),...s.frames.map(i=>positionTime(s.media,i)),d];
+ }
  const count=s.mode==='equal'?Number(s.count):Math.ceil(d/Number(s.length));
  if(!Number.isInteger(count)||count<1||count>1000)throw Error('Choose a positive length and between 1 and 1,000 clips.');
  return [...Array.from({length:count},(_,i)=>i*(s.mode==='equal'?d/count:Number(s.length))),d];
@@ -355,7 +368,8 @@ function renderResults(){
  if(!s.media){box.className='note';box.textContent='Import audio to build the clip sequence.';return}
  try{const p=points(s);$('outputCount').textContent=(p.length-1)+(p.length===2?' clip':' clips');box.className='clips';
  p.slice(1).forEach((end,i)=>{const b=document.createElement('button');b.className='clip'+(i===s.selected?' selected':'');const n=String(i+1).padStart(2,'0');
- b.innerHTML='<div class="strip"><span class="num">'+n+'</span></div><div class="cliptext"><strong>Clip '+n+'</strong><span>'+(s.mode==='custom'&&!isAudioEditor()?'F'+((i?s.frames[i-1]:0)+1)+' – F'+(s.frames[i]??s.media.times.length):timestamp(p[i])+' – '+timestamp(end))+'</span></div>';
+ const frameIndex=i+(s.firstCut?1:0);
+ b.innerHTML='<div class="strip"><span class="num">'+n+'</span></div><div class="cliptext"><strong>Clip '+n+'</strong><span>'+(s.mode==='custom'&&!isAudioEditor()?'F'+((frameIndex?s.frames[frameIndex-1]:0)+1)+' – F'+(s.frames[frameIndex]??s.media.times.length):timestamp(p[i])+' – '+timestamp(end))+'</span></div>';
  if(s.media.thumb)b.firstChild.style.backgroundImage='url("'+s.media.thumb+'")';
  if(s.mode==='custom')bindSequenceCut(b,p,i);
  b.onclick=e=>{if(s.mode==='custom'&&e.detail)return;s.selected=i;$('video').currentTime=p[i];renderResults()};box.append(b)});
@@ -391,7 +405,7 @@ $('file').onchange=async()=>{
  if((song||kind==='audio')&&!m.audio)throw Error('Choose a file with an audio track.');
  if(!song&&kind!=='audio'&&!m.width)throw Error('Choose a file with a visual track.');
  if(kind==='story'&&!(m.duration>0))throw Error('Choose a video with a known duration.');
- if(kind==='story'||kind==='audio')Object.assign(s,{moving:null,frames:[],past:[],future:[],track:'cuts',pane:kind==='audio'?'sound':'cuts'});
+ if(kind==='story'||kind==='audio')Object.assign(s,{moving:null,firstCut:false,frames:[],past:[],future:[],track:'cuts',pane:kind==='audio'?'sound':'cuts'});
  if(kind==='audio')s.mode='none';
  if(kind==='grid')Object.assign(s,{x:.5,y:.5,zoom:1,pane:'grid'});
  if(kind==='loop')s.pane='sound';
@@ -504,7 +518,15 @@ $('export').onclick=async()=>{
  const s=current();if(s.busy||s.importing)return;clearDownload(s);
  try{if(!s.media)throw Error('Import your '+tools[task][3]+' first.');if(task==='loop'&&!s.song)throw Error('Import a soundtrack first.');
  const data={task,id:s.media.id,mode:s.mode,length:s.length,count:s.count,rows:s.rows,cols:s.cols,portrait:s.portrait,keep:s.keep,x:s.x,y:s.y,zoom:s.zoom,key:s.key,tempo:s.tempo,song:s.song?.id};
- if(isSplitter()&&s.mode!=='none'){const boundaries=points(s);if(window.mobileMedia)data.boundaries=boundaries;if(s.mode==='custom'){if(isAudioEditor())data.points=boundaries.slice(1,-1);else data.frames=s.frames}}
+ if(isSplitter()&&s.mode!=='none'){
+  const boundaries=points(s);
+  if(window.mobileMedia)data.boundaries=boundaries;
+  if(s.mode==='custom'){
+   data.firstCut=!!s.firstCut;
+   if(isAudioEditor())data.points=s.frames.map(i=>positionTime(s.media,i));
+   else data.frames=s.frames;
+  }
+ }
  data.sourceDuration=(task==='loop'?s.song:s.media)?.duration;s.busy=true;s.message='Exporting…';$('export').disabled=true;displayProgress(s,{label:'Preparing export'});$('status').scrollIntoView({block:'nearest'});
  s.download=await request('/export',JSON.stringify(data),{'Content-Type':'application/json','Accept':'application/x-ndjson'},event=>displayProgress(s,event));s.message='';
  if(current()===s){showDownload(s);showResult();if(s.download.blob&&!window.mobileMedia?.testing)$('delivery').querySelector('a').click()}
@@ -646,10 +668,11 @@ function paintCuts(){
  $('addCut').textContent=moving?'Move cut':'Cut here';
  $('cancelMove').hidden=!moving;
  $('cutHint').textContent=moving?'Scrub or step to a new position, then tap Move cut.':s.frames.length?'Tap a cut time to adjust it. Use × to remove it.':'Drag the timeline or play, then tap Cut here.';
+ if(s.firstCut&&!moving)$('cutHint').textContent=s.frames.length?'Clip 01 starts at '+timestamp(positionTime(s.media,s.frames[0]))+'. Earlier media is excluded.':'Add a cut to set the start of clip 01.';
  const list=$('cutList'),marks=$('cutMarks');list.replaceChildren();marks.replaceChildren();
  for(const frame of s.frames){
   const chip=document.createElement('div');chip.className='cutchip';
-  const jump=document.createElement('button');jump.textContent=(isAudioEditor()?'':'F'+(frame+1)+' · ')+timestamp(positionTime(s.media,frame));jump.title='Adjust cut';jump.onclick=()=>{s.moving=frame;seekFrame(frame);paintCuts();if(compact.matches)$('mobilePane').scrollTop=0};
+  const jump=document.createElement('button');jump.textContent=(s.firstCut&&frame===s.frames[0]?'Start · ':'')+(isAudioEditor()?'':'F'+(frame+1)+' · ')+timestamp(positionTime(s.media,frame));jump.title='Adjust cut';jump.onclick=()=>{s.moving=frame;seekFrame(frame);paintCuts();if(compact.matches)$('mobilePane').scrollTop=0};
   chip.classList.toggle('moving',s.moving===frame);
   const remove=document.createElement('button');remove.textContent='×';remove.ariaLabel='Remove cut at '+jump.textContent;remove.onclick=()=>editCuts(s.frames.filter(f=>f!==frame));
   chip.append(jump,remove);list.append(chip);
@@ -781,7 +804,7 @@ function addResets(s,box){
   reset(box.querySelector('.splitlabel'),'split settings',()=>{
    if(s.frames.length)s.past.push(s.frames);
    if(s.media)s.media.pendingCuts=[];
-   Object.assign(s,{mode:isAudioEditor()?'none':'fixed',length:60,count:3,moving:null,frames:[],future:[],selected:0,track:'cuts'});
+   Object.assign(s,{mode:isAudioEditor()?'none':'fixed',length:60,count:3,moving:null,firstCut:false,frames:[],future:[],selected:0,track:'cuts'});
    renderSettings();renderResults();
   });
  }
@@ -893,7 +916,7 @@ function updateRuler(time){
  $('clock').textContent=timestamp(time)+' / '+fmt(m.duration);
  const track=s.track||'cuts';
  const values=track==='cuts'?s.frames:m.cues[track];
- const signature=[track,start,span,s.mode].join('/');
+ const signature=[track,start,span,s.mode,s.firstCut].join('/');
  if(ruler.signature===signature&&ruler.values===values)return;
  ruler.signature=signature;ruler.values=values;
  $('timelineZoom').textContent=$('scaleText').textContent=m.magnification+'×';
@@ -906,8 +929,56 @@ function updateRuler(time){
  const times=track==='cuts'?(s.mode==='custom'?s.frames.map(f=>positionTime(m,f)):[]):values.map(c=>c.time);
  for(const t of times){
   if(t<start||t>start+span)continue;
-  const pin=document.createElement('i');pin.style.left=percent(t);$('pins').append(pin);
+  const pin=document.createElement('i');if(track==='cuts'&&s.firstCut&&t===times[0])pin.className='startPin';pin.style.left=percent(t);$('pins').append(pin);
  }
+}
+function editLyrics(media,refresh){
+ const dialog=document.createElement('dialog');
+ dialog.className='library lyricEditor';
+ dialog.setAttribute('aria-labelledby','lyricsTitle');
+ dialog.innerHTML=`
+  <div class="panelhead"><h2 id="lyricsTitle">Caption lyrics</h2><button class="secondary" id="importLyrics">Import TXT</button></div>
+  <input hidden type="file" accept=".txt,text/plain" id="lyricsFile">
+  <label for="lyricsText">Paste lyrics, one line per caption</label>
+  <textarea id="lyricsText" placeholder="First line&#10;Second line" spellcheck="false"></textarea>
+  <p class="hint" id="lyricsInfo" role="status"></p>
+  <div class="lyricButtons"><button class="secondary" id="cancelLyrics">Cancel</button><button class="primary" id="applyLyrics">Use lyrics</button></div>`;
+ document.body.append(dialog);
+ const field=$('lyricsText'),info=$('lyricsInfo'),apply=$('applyLyrics'),file=$('lyricsFile');
+ const cues=media.cues.captions;
+ field.value=media.lyrics?.join('\n')||'';
+ const lines=()=>field.value.split(/\r\n?|\n/).map(line=>line.trim()).filter(Boolean);
+ function describe(){
+  const count=lines().length;
+  apply.disabled=!count&&!media.lyrics;
+  apply.textContent=count||!media.lyrics?'Use lyrics':'Unlink lyrics';
+  info.textContent=count?
+   count+(count===1?' line':' lines')+' · '+Math.min(count,cues.length)+' matched to existing times. '+Math.max(0,count-cues.length)+' left to time.':
+   media.lyrics?'Unlink to keep timed captions and discard untimed lines.':'Blank lines are skipped. Tap Next caption as each line starts.';
+ }
+ field.oninput=describe;
+ $('importLyrics').onclick=()=>{file.value='';file.click()};
+ file.onchange=async()=>{
+  const source=file.files[0];if(!source)return;
+  try{
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(await source.arrayBuffer());
+   if(!text.trim()||text.includes('\0'))throw Error();
+   field.value=text;describe();
+  }catch{info.textContent='Choose a non-empty UTF-8 text file.'}
+ };
+ $('cancelLyrics').onclick=()=>dialog.close();
+ apply.onclick=()=>{
+  const next=lines();
+  if(next.length&&cues.some((c,i)=>i<next.length&&c.text.trim()&&c.text!==next[i])&&
+    !confirm('Replace the text at matching caption times? Your timestamps will stay in place.'))return;
+  if(next.length){
+   media.lyrics=[...next,...cues.slice(next.length).map(c=>c.text)];
+   cues.forEach((cue,i)=>{cue.text=media.lyrics[i]});
+  }else delete media.lyrics;
+  dialog.close();refresh();
+ };
+ dialog.onclose=()=>dialog.remove();
+ describe();dialog.showModal();
 }
 function selectTrack(track){
  const s=current(),m=s.media;
@@ -918,24 +989,48 @@ function selectTrack(track){
  updateRuler($('video').currentTime);
  if(panel.hidden)return;
  const caption=track==='captions';
- panel.innerHTML='<button class="primary" id="markCue"></button><div class="cueList"></div><div class="cueActions"><button class="secondary" id="saveCue"></button><button class="textbtn" id="clearCues">Clear</button></div>';
+ panel.innerHTML='<div class="cueTools"><button class="primary" id="markCue"></button></div><div class="cueList"></div><div class="cueActions"><button class="secondary" id="saveCue"></button><button class="textbtn" id="clearCues">Clear</button></div>';
+ if(caption){
+  const lyrics=document.createElement('button');
+  lyrics.className='secondary';lyrics.id='lyrics';lyrics.textContent='Lyrics';
+  lyrics.title='Import TXT or paste lyrics';
+  lyrics.onclick=()=>editLyrics(m,refresh);
+  panel.querySelector('.cueTools').append(lyrics);
+ }
  $('markCue').textContent=caption?'Next caption':'Mark note';
  $('saveCue').textContent=caption?'Save captions (.srt)':'Save notes (.txt)';
  const list=panel.querySelector('.cueList');
  function refresh(){
   const cues=m.cues[track];
+  const lines=caption&&m.lyrics;
+  if(caption){
+   const mark=$('markCue'),next=lines?.[cues.length];
+   mark.replaceChildren();
+   const label=document.createElement('span');
+   label.textContent=next?'Next caption · '+(cues.length+1)+'/'+lines.length:'Next caption';
+   mark.append(label);
+   if(lines){
+    const line=document.createElement('strong');
+    line.textContent=next||'All lyrics timed · add a blank caption';
+    line.title=line.textContent;mark.append(line);
+   }
+  }
   list.replaceChildren();
   $('saveCue').disabled=$('clearCues').disabled=!cues.length;
-  for(const cue of cues){
+  for(const [i,cue] of cues.entries()){
    const row=document.createElement('div');row.className='cueEntry';
    const jump=document.createElement('button');jump.textContent=timestamp(cue.time);
    jump.onclick=()=>{$('video').pause();$('video').currentTime=cue.time};
    const input=document.createElement('input');input.placeholder=caption?'Caption text':'Note';input.value=cue.text;
    input.ariaLabel=input.placeholder+' at '+jump.textContent;
-   input.oninput=()=>{cue.text=input.value};
+   input.oninput=()=>{cue.text=input.value;if(lines&&i<lines.length)lines[i]=input.value};
    input.onfocus=()=>{if(compact.matches)list.scrollTop=row.offsetTop};
    const remove=document.createElement('button');remove.textContent='×';remove.ariaLabel='Remove '+jump.textContent;
-   remove.onclick=()=>{m.cues[track]=cues.filter(c=>c!==cue);refresh()};
+   remove.onclick=()=>{
+    m.cues[track]=cues.filter(c=>c!==cue);
+    if(lines)m.cues[track].forEach((c,index)=>{c.text=lines[index]});
+    refresh();
+   };
    row.append(jump,input,remove);list.append(row);
   }
   updateRuler($('video').currentTime);
@@ -944,15 +1039,24 @@ function selectTrack(track){
   const time=Math.round($('video').currentTime*1000)/1000;
   if(time>=m.duration)return;
   const cues=m.cues[track];
-  if(!cues.some(c=>c.time===time))m.cues[track]=[...cues,{time,text:''}].sort((a,b)=>a.time-b.time);
+  if(!cues.some(c=>c.time===time)){
+   m.cues[track]=[...cues,{time,text:''}].sort((a,b)=>a.time-b.time);
+   if(caption&&m.lyrics){
+    // Keep lyrics in reading order when a missing time is inserted earlier.
+    if(m.lyrics.length===cues.length)m.lyrics.push('');
+    m.cues[track].forEach((c,i)=>{c.text=m.lyrics[i]});
+   }
+  }
   refresh();
   const index=m.cues[track].findIndex(c=>c.time===time);
   list.scrollTop=list.children[index].offsetTop;
  };
  $('clearCues').onclick=()=>{
-  if(confirm('Clear all '+track+' for this file?')){m.cues[track]=[];refresh()}
+  if(confirm(caption&&m.lyrics?'Clear caption times and keep the lyrics for another take?':'Clear all '+track+' for this file?')){m.cues[track]=[];refresh()}
  };
  $('saveCue').onclick=async()=>{
+  if(caption&&m.lyrics?.length>m.cues.captions.length&&
+    !confirm('Some lyrics still need timestamps. Save only the timed captions?'))return;
   const cues=m.cues[track],stamp=t=>{
    const ms=Math.round(t*1000);
    return String(Math.floor(ms/3600000)).padStart(2,'0')+':'+timestamp(ms%3600000/1000).replace('.',',');
