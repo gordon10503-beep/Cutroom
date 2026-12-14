@@ -60,7 +60,7 @@ Video frame numbers start at 1. A is the first included frame. B is the first ex
 
 Drag the playbar and tap **Set A** under the player. This switches to manual cuts. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move A** or **Move B**. Use × to remove a pair. Tap a clip to seek or drag to mark the next endpoint. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
 
-You can also leave the video or song playing and tap the same button for each A and B. The editor queues video taps while it reads the source frames. Use **+** and **−** to zoom around the playhead, drag the ruler to scrub, and press **Fit** to see the whole recording. Reset beside split mode clears manual cuts and restores the default mode. Pitch, tempo, clip length, and clip count have separate resets.
+You can also leave the video or song playing and tap the same button for each A and B. The editor queues video taps while it reads the source frames. Pinch the time ruler or scroll over it to zoom from 1× to 64×. Slide two fingers together or Shift-drag to pan. Use **+** and **−** to zoom around the playhead, drag the ruler to scrub, and press **Fit** to see the whole recording. Reset beside split mode clears manual cuts and restores the default mode. Pitch, tempo, clip length, and clip count have separate resets.
 
 ## Mark captions and notes
 
