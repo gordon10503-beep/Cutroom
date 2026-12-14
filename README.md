@@ -44,6 +44,8 @@ The launcher chooses a free local port and opens your default browser. For a spe
 
 ## Split video or audio
 
+Automatic split markers update as you change the duration or clip count. Fixed duration keeps a shorter last clip. Equal parts distributes the whole source across the chosen number of clips.
+
 Choose **Story splitter** for numbered MP4 files or open **Audio editor** for 24-bit PCM WAV files. Audio starts in **No cut** and exports one WAV. On mobile, a split export saves individual numbered clips and offers **Share all**. Windows exports a ZIP of numbered clips with your pitch and tempo settings. Place cuts on the source timeline. For example, the first 60 seconds of the source becomes about 30 seconds at 2× tempo.
 
 | Mode | How to use it |

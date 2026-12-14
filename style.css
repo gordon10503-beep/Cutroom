@@ -330,3 +330,4 @@ body.compact{
 #cutList .cutchip button:not(:last-child){font-size:12px}
 #cutList .cutchip button:nth-child(2):not(:last-child){color:var(--ink)}
 #cutList .cutchip button:last-child{margin-left:auto}
+#splitSummary{display:block;grid-column:1/-1;margin:6px 0 0;font-variant-numeric:tabular-nums}

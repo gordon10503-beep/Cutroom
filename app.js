@@ -241,6 +241,7 @@ function renderSettings(){
  }else if(s.mode!=='none'){
   const k=s.mode==='fixed'?'length':'count';
   html+='<div class="field">'+field(k,k==='length'?'CLIP LENGTH':'NUMBER OF CLIPS',s[k],k==='length'?'sec':'clips')+'</div>';keys.push(k);
+  html+='<output class="hint" id="splitSummary"></output>';
  }
  html+='</div>';
  }else if(task==='grid'){
@@ -353,6 +354,27 @@ function points(s){
  return [...Array.from({length:count},(_,i)=>i*(s.mode==='equal'?d/count:Number(s.length))),d];
 }
 function renderResults(){
+ const state=current();
+ if($('splitSummary')&&state.media){
+  const marks=$('cutMarks');
+  marks.replaceChildren();
+  state.autoCuts=[];
+  try{
+   const bounds=points(state),n=bounds.length-1;
+   state.autoCuts=bounds.slice(1,-1);
+   for(const time of state.autoCuts){
+    const tick=document.createElement('i');
+    tick.style.left=100*time/state.media.duration+'%';
+    marks.append(tick);
+   }
+   const last=bounds[n]-bounds[n-1];
+   const seconds=t=>Number(t.toFixed(3))+' s';
+   $('splitSummary').textContent=n===1?'1 clip · '+seconds(last):
+    state.mode==='fixed'&&last<Number(state.length)-1e-8?
+     (n-1)+' × '+seconds(+state.length)+' + '+seconds(last)+' final clip':
+     n+' clips · '+seconds(bounds[1])+' each';
+  }catch(error){$('splitSummary').textContent=error.message}
+ }
  if($('ruler'))updateRuler($('video').currentTime);
  const s=current(),box=$('results');$('outputCount').textContent='';box.innerHTML='';
  if(compact.matches)queueMicrotask(updateOutputTab);
@@ -926,7 +948,7 @@ function updateRuler(time){
  ruler.setAttribute('aria-valuenow',time.toFixed(3));
  $('clock').textContent=timestamp(time)+' / '+fmt(m.duration);
  const track=s.track||'cuts';
- const values=track==='cuts'?s.frames:m.cues[track];
+ const values=track==='cuts'?(s.mode==='custom'?s.frames:s.autoCuts):m.cues[track];
  const signature=[track,start,span,s.mode].join('/');
  if(ruler.signature===signature&&ruler.values===values)return;
  ruler.signature=signature;ruler.values=values;
@@ -937,10 +959,11 @@ function updateRuler(time){
   label.textContent=span<10?t.toFixed(2):fmt(t);
   label.style.left=percent(t);$('ticks').append(label);
  }
- const times=track==='cuts'?(s.mode==='custom'?s.frames.map(f=>cutTime(s,f)):[]):values.map(c=>c.time);
+ const times=track!=='cuts'?values.map(c=>c.time):s.mode==='custom'?s.frames.map(f=>cutTime(s,f)):
+  s.mode==='none'?[]:s.autoCuts||[];
  for(const [i,t] of times.entries()){
   if(t<start||t>start+span)continue;
-  const pin=document.createElement('i');if(track==='cuts'&&i%2===0)pin.className='startPin';pin.style.left=percent(t);$('pins').append(pin);
+  const pin=document.createElement('i');if(track==='cuts'&&s.mode==='custom'&&i%2===0)pin.className='startPin';pin.title=timestamp(t);pin.style.left=percent(t);$('pins').append(pin);
  }
 }
 function editLyrics(media,refresh){
