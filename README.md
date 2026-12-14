@@ -2,6 +2,14 @@
 
 Cutroom is a local media editor for preparing Instagram stories, profile grids, and song covers. Windows runs the editor in your browser. The Android and iOS projects package it in a WebView with an offline media engine.
 
+## Preview the mobile app on a laptop
+
+On a fresh checkout, install Node.js 22 or newer and run `npm ci` once. Double-click **Preview Mobile.cmd** on Windows. You can also run `node scripts/preview.mjs --no-open` and open [the local preview](http://127.0.0.1:8790/). Keep the terminal running. Press Ctrl+C in the terminal to stop it.
+
+Choose a phone or tablet size, rotate it, and import files from your laptop. **Export** renders with the mobile media engine. Expand an output to inspect it in the browser or choose **Save a copy**. This preview keeps results in memory and does not download them automatically.
+
+**Live reload** rebuilds the mobile editor when its source changes. Turn it off to keep an editing session open while changing code. Reloading clears the imported files, edits, and preview results. Native Android Downloads, sharing, system file pickers, and device-specific performance still need a device or emulator.
+
 ## Run on Windows
 
 1. Install Python 3 and make the `python` command available in PowerShell.
@@ -33,9 +41,17 @@ Video frame numbers start at 1. A cut at frame 34 starts the next clip at that f
 
 Drag the playbar and tap **Cut here** under the player. This switches to manual cuts. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move cut**. Use × to remove it. Tap a clip to seek or drag across it to split. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
 
+You can also leave the video or song playing and tap **Cut here** repeatedly. The editor queues video taps while it reads the source frames. Use **+** and **−** to zoom around the playhead, drag the ruler to scrub, and press **Fit** to see the whole recording. Reset beside split mode clears manual cuts and restores the default mode. Pitch, tempo, clip length, and clip count have separate resets.
+
+## Mark captions and notes
+
+Choose **Captions** or **Notes** below the ruler. Tap **Next caption** or **Mark note** during playback, then fill in the text. Select a timestamp to jump back to it. Each caption ends at the next marker or the end of the source. Export captions as a separate SRT file and notes as timestamped text. Both use source time, before any tempo change. Save these before replacing the source or reloading.
+
 ## Prepare a profile grid
 
 Import a photo, choose rows and columns, and select portrait (3:4) or square tiles. Drag the photo behind the grid and adjust zoom to frame it. Export the JPEG tiles and post them in ascending filename order. Tile 001 goes at the bottom right.
+
+Enable **Keep original ratio** to fit the entire photo. Editing either dimension automatically calculates the other, rounded to a whole number between 1 and 10 for the chosen tile shape. Any unused space appears as black borders in both the preview and export. **Reset framing** restores the crop. **Reset grid** restores the 3 × 3 portrait layout.
 
 ## Make a song-cover video
 

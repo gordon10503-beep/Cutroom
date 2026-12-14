@@ -200,15 +200,24 @@ def export(data, dest):
             if not (0 <= x <= 1 and 0 <= y <= 1 and 1 <= zoom <= 4):
                 raise ValueError("Invalid crop position or zoom.")
             scale = min(source.width/width, source.height/total_height)/zoom
+            if data.get("keep"):
+                scale = max(source.width/width, source.height/total_height)
+                x = y = 0.5
             w, h = width*scale, total_height*scale
             left, top = (source.width-w)*x, (source.height-h)*y
             tile_w, tile_h = w / cols, h / rows
             for r in range(rows):
                 for c in range(cols):
                     report(f"Tile {r*cols+c+1} of {rows*cols}", (r*cols+c)/(rows*cols))
-                    box = (left + c*tile_w, top + r*tile_h,
-                           min(source.width, left + (c+1)*tile_w), min(source.height, top + (r+1)*tile_h))
-                    tile = source.resize((1080, height), Image.Resampling.LANCZOS, box=box)
+                    x0, y0 = left + c*tile_w, top + r*tile_h
+                    if data.get("keep"):
+                        tile = source.transform((1080, height), Image.Transform.AFFINE,
+                                                (scale, 0, x0, 0, scale, y0),
+                                                resample=Image.Resampling.BICUBIC, fillcolor="black")
+                    else:
+                        box = (x0, y0, min(source.width, left + (c+1)*tile_w),
+                               min(source.height, top + (r+1)*tile_h))
+                        tile = source.resize((1080, height), Image.Resampling.LANCZOS, box=box)
                     tile.save(dest / f"post-{rows*cols-r*cols-c:03}.jpg", quality=95)
     elif task in ("loop", "audio"):
         song = files[data["song"]] if task == "loop" else path

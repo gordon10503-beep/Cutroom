@@ -5,6 +5,7 @@ import {Share} from '@capacitor/share';
 
 const downloads=Capacitor.getPlatform()==='android'?registerPlugin('CutroomDownloads'):null;
 const sources=new Map();
+const testing=!Capacitor.isNativePlatform()&&new URLSearchParams(location.search).has('preview');
 function job(operation,payload,onProgress,savePart){
  return new Promise((resolve,reject)=>{
   const worker=new Worker('worker.js');
@@ -32,12 +33,14 @@ async function grid(file,options,onProgress,savePart){
   if(![rows,cols].every(n=>Number.isInteger(+n)&&n>=1&&n<=10))throw Error('Choose 1–10 rows and columns.');
   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=portrait?1440:1080;
   const ctx=canvas.getContext('2d',{alpha:false});
-  const scale=Math.min(img.width/(cols*canvas.width),img.height/(rows*canvas.height))/zoom;
+  const fit=options.keep?Math.max:Math.min;
+  const scale=fit(img.width/(cols*canvas.width),img.height/(rows*canvas.height))/(options.keep?1:zoom);
   const w=canvas.width*scale,h=canvas.height*scale;
-  const left=(img.width-cols*w)*x,top=(img.height-rows*h)*y;
+  const left=(img.width-cols*w)*(options.keep?.5:x),top=(img.height-rows*h)*(options.keep?.5:y);
   for(let index=0;index<rows*cols;index++){
    const r=Math.floor(index/cols),c=index%cols;
    onProgress?.({label:"Tile "+(r*cols+c+1)+" of "+rows*cols,fraction:(r*cols+c)/(rows*cols)});
+   ctx.fillRect(0,0,canvas.width,canvas.height);
    ctx.drawImage(img,left+w*c,top+h*r,w,h,0,0,canvas.width,canvas.height);
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
    await savePart('post-'+String(rows*cols-index).padStart(3,'0')+'.jpg',blob);
@@ -61,8 +64,13 @@ async function request(route,body,headers,onProgress){
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  const total=task==='grid'?options.rows*options.cols:options.boundaries?.length-1;
  const files=[],chunks=[];
- const zip=!native&&total?new Zip((error,bytes)=>{if(error)throw error;chunks.push(bytes)}):null;
+ const zip=!testing&&!native&&total?new Zip((error,bytes)=>{if(error)throw error;chunks.push(bytes)}):null;
  async function savePart(name,blob){
+  if(testing){
+   const type=name.endsWith('.mp4')?'video/mp4':name.endsWith('.wav')?'audio/wav':'image/jpeg';
+   files.push({name,blob:blob.slice(0,blob.size,type)});
+   return;
+  }
   if(zip){
    const entry=new ZipPassThrough(name);
    zip.add(entry);entry.push(new Uint8Array(await blob.arrayBuffer()),true);
@@ -77,7 +85,7 @@ async function request(route,body,headers,onProgress){
   if(task==='grid')await grid(file,options,onProgress,savePart);
   else blob=await job('export',{file,song:sources.get(options.song)?.file,options},onProgress,savePart);
  }catch(error){
-  if(files.length)throw Error(files.length+' of '+total+' files saved. See Saved exports. '+error.message);
+  if(!testing&&files.length)throw Error(files.length+' of '+total+' files saved. See Saved exports. '+error.message);
   throw error;
  }
  if(files.length){
@@ -130,6 +138,8 @@ async function exportsList(){
  const {files}=await Filesystem.readdir({path:'Cutroom',directory});
  return files.filter(f=>f.type==='file'&&!f.name.endsWith('.partial')).map(f=>f.name).sort((a,b)=>b.slice(0,24).localeCompare(a.slice(0,24))||a.localeCompare(b));
 }
-window.mobileMedia={downloads,request,preview,exportsList,share:Capacitor.isNativePlatform()?share:null,release(id){
+window.mobileMedia={testing,downloads,request,preview,exportsList,share:Capacitor.isNativePlatform()?share:null,
+ saveText:(blob,name)=>saveFile(blob,new Date().toISOString().replace(/[:.]/g,'-'),name,null,'Saving',false),
+ release(id){
  const source=sources.get(id);if(source){URL.revokeObjectURL(source.url);sources.delete(id)}
 }};

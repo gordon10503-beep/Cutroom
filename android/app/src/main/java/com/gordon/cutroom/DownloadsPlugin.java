@@ -31,6 +31,7 @@ public class DownloadsPlugin extends Plugin {
     }
 
     private String type(File file) {
+        if (file.getName().endsWith(".txt") || file.getName().endsWith(".srt")) return "text/plain";
         if (file.getName().endsWith(".wav")) return "audio/wav";
         if (file.getName().endsWith(".mp4")) return "video/mp4";
         if (file.getName().endsWith(".jpg")) return "image/jpeg";

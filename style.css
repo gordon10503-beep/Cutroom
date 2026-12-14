@@ -44,3 +44,42 @@
 #cutList{max-height:144px;overflow:auto;padding:2px}
 @media(max-width:790px){#cutEditor{padding-inline:12px}.clip.editable{touch-action:pan-y}.cutSteps button{min-width:0}}
 #cutEditor #addCut,#quickCut button{width:100%;background:var(--coral);color:#231411;border:0;font-weight:700;min-height:44px}#cutEditor #addCut{margin-bottom:6px}#cutEditor .cuthead{border:0}#quickCut{padding-top:6px}
+.resetRow,.splitlabel,.cueActions,.rulerHead,.tracks,.cueEntry{display:flex;align-items:center;gap:6px}
+.resetRow,.splitlabel,.cueActions{justify-content:space-between}
+.resetRow .fieldlabel,.splitlabel{margin-bottom:0}
+.resetSetting{font:13px system-ui;min-height:40px;padding:0 5px;letter-spacing:normal}
+.ratioLock{display:flex;align-items:center;gap:9px;min-height:42px;cursor:pointer}
+#keepRatio{accent-color:var(--coral);width:19px;height:19px}
+#ratioHint{margin:0 0 14px}
+#cropWindow.locked{cursor:default;background:#000;touch-action:auto}
+#quickCut[hidden],#cutEditor[hidden],#cuePanel[hidden]{display:none}
+.timelinePanel{padding:0 14px}
+.rulerHead button,.tracks button,.cueEntry button{border:0;background:transparent;color:#cccbd2;font:600 13px system-ui;min-height:40px;min-width:40px;border-radius:6px}
+.rulerHead button:hover,.cueEntry button:hover{background:#343338}
+.rulerHead{justify-content:flex-end;border-top:1px solid #333239}
+.rulerHead #scaleText{order:-1;margin-right:auto;color:#bbb9c4;font:12px Consolas,monospace}
+#ruler{position:relative;height:58px;background:repeating-linear-gradient(to right,#4d4d58 0 1px,transparent 1px 2.5%) left bottom/100% 13px no-repeat,#101014;border-radius:6px;overflow:hidden;touch-action:none;user-select:none;cursor:crosshair}
+#ticks span,#pins i,#needle{position:absolute;transform:translateX(-50%)}
+#ticks span{top:7px;font:11px Consolas,monospace;color:#b6b6c2}
+#ticks span:first-child{transform:translateX(4px)}
+#ticks span:last-child{transform:translateX(calc(-100% - 4px))}
+#pins i{bottom:0;height:29px;width:2px;background:#b09aff}
+#pins i:before,#needle:before{content:"";position:absolute;left:-4px;width:10px;height:9px;background:inherit;clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
+#needle{height:100%;width:2px;background:var(--coral)}
+.tracks{padding:3px;background:#101014;border-radius:8px;margin:10px 0 5px;gap:2px}
+.tracks button{flex:1;padding:2px}
+.tracks [aria-pressed=true]{color:#fff;background:#37363e}
+#cuePanel{padding:2px 0 10px}
+#markCue,#pendingCut{width:100%;min-height:44px}
+.cueEntry input{min-width:0;flex:1;background:#101014;color:#fff;border:1px solid #44424b;padding:9px 6px;border-radius:6px;font-size:16px}
+.cueEntry button:first-child{color:#c6b5ff;font:12px Consolas,monospace}
+.cueEntry{margin:5px 0}
+.cueList{max-height:195px;position:relative;overflow:auto;margin:7px 0}
+#status details{margin:8px 0;padding:8px;background:#101014;border-radius:7px}
+#status summary{cursor:pointer;padding:5px}
+#status :is(img,video,audio){display:block;width:100%;max-height:340px;margin-block:6px;object-fit:contain}
+#status pre{white-space:pre-wrap}
+@media(max-width:500px){.controls{flex-wrap:wrap}.controls .seekwrap,.controls #seek{order:5;flex-basis:100%;margin:0 5px}.controls #clock{flex:1}.timelinePanel{padding:0 10px}.rulerHead button,.tracks button{min-height:44px}}
+#clock{font-size:12px;font-variant-numeric:tabular-nums}
+#quickCut,#cutEditor{padding:2px 14px 12px}
+@media(max-width:500px){#quickCut,#cutEditor{padding-inline:10px}}

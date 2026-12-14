@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Cutroom · Mobile preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f4f4fa;background:#111119;font:14px system-ui;display:flex;flex-direction:column;height:100vh}
+header,footer{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px;flex-wrap:wrap}
+strong{font-size:19px;letter-spacing:-.6px;color:#ff866b}header span{margin-right:14px}
+select,button{font:inherit;color:inherit;background:#252534;border:1px solid #444556;border-radius:8px;padding:9px 13px;cursor:pointer}
+button:hover{background:#393852}
+main{position:relative;flex:1;min-height:0;background:radial-gradient(ellipse at top,#292346,transparent 75%),#141625;overflow:hidden}
+iframe{border:0;position:absolute;top:50%;left:50%;box-shadow:0 0 0 9px #07070c,0 0 0 10px #545169,0 18px 90px #09091b;border-radius:18px;background:#101012}
+footer{font-size:13px;color:#c1bfd4}output{color:#c4b2ff;font:13px monospace}
+</style>
+<header><strong>Cutroom.</strong><span>Mobile preview</span>
+<select id="device" aria-label="Screen size"><option value="360,800">Compact phone</option><option selected value="390,844">Phone</option><option value="430,932">Large phone</option><option value="768,1024">Tablet</option></select>
+<button id="rotate">Rotate</button><button id="reload">Reload</button><label><input type="checkbox" id="auto" checked> Live reload</label><output></output></header>
+<main><iframe title="Cutroom mobile editor" src="/index.html?preview" allow="fullscreen; autoplay"></iframe></main>
+<footer>Local preview · Exports stay in memory. Reloading clears imports and edits.</footer>
+<script>
+const $=id=>document.getElementById(id),screenFrame=document.querySelector('iframe'),area=document.querySelector('main');
+let landscape=sessionStorage.landscape==='true';
+$('device').value=sessionStorage.size||$('device').value;
+$('auto').checked=sessionStorage.auto!=='false';
+$('auto').onchange=()=>sessionStorage.auto=$('auto').checked;
+function fit(){
+ sessionStorage.landscape=landscape;
+ sessionStorage.size=$('device').value;
+ let [w,h]=$('device').value.split(',').map(Number);
+ if(landscape)[w,h]=[h,w];
+ const scale=Math.max(.1,Math.min(1,(area.clientWidth-46)/w,(area.clientHeight-46)/h));
+ Object.assign(screenFrame.style,{width:w+'px',height:h+'px',transform:'translate(-50%,-50%) scale('+scale+')'});
+ document.querySelector('output').textContent=w+' × '+h+' · '+Math.round(scale*100)+'%';
+}
+$('rotate').onclick=()=>{landscape=!landscape;fit()};
+$('device').onchange=fit;
+$('reload').onclick=()=>screenFrame.contentWindow.location.reload();
+new ResizeObserver(fit).observe(area);
+const events=new EventSource('/events');
+events.onmessage=()=>{if($('auto').checked)location.reload()};
+fit();
+</script>
+</html>
