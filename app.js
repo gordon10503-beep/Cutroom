@@ -114,7 +114,7 @@ function renderMedia(){
   v.onplay=v.onpause=()=>{if(!v.isConnected)return;$('play').innerHTML=icon(v.paused?'play':'pause');$('play').ariaLabel=v.paused?'Play preview':'Pause preview'};
   $('play').onclick=()=>v.paused?v.play().catch(()=>{$('status').textContent='Preview unavailable for this codec. Export is available.'}):v.pause();
   if(isAudioEditor())$('play').onclick=setupPreview(v,s);
-  $('seek').oninput=e=>{if(s.mode==='custom'&&(m.times||isAudioEditor()))seekFrame(+e.target.value);else v.currentTime=+e.target.value};$('volume').onclick=()=>{v.muted=!v.muted;$('volume').innerHTML=icon(v.muted?'mute':'volume')};
+  $('seek').oninput=e=>{if(s.mode==='custom'&&(m.times||isAudioEditor()))seekFrame(+e.target.value);else{v.pause();v.currentTime=+e.target.value}};$('volume').onclick=()=>{v.muted=!v.muted;$('volume').innerHTML=icon(v.muted?'mute':'volume')};
   $('seek').oncontextmenu=e=>{
    if(s.mode!=='custom'||(!m.times&&!isAudioEditor()))return;
    e.preventDefault();const rect=$('seek').getBoundingClientRect();
@@ -141,7 +141,7 @@ function renderSettings(){
  if(isAudioEditor())modes.unshift(['none','No cut','Export the whole recording as one WAV']);
  html+='<div class="fieldlabel splitlabel">'+(isAudioEditor()?'AUDIO SPLITTING':'SPLIT MODE')+'</div>'+modes.map(([k,a,b])=>'<button class="option '+(s.mode===k?'active':'')+'" data-mode="'+k+'" aria-pressed="'+(s.mode===k)+'"><i class="radio"></i><span><strong>'+a+'</strong><small>'+b+'</small></span></button>').join('');
  if(s.mode==='custom'){
-  html+='<div id="cutEditor"></div>';
+  if(!s.media)html+='<p class="hint">Import audio to place cuts.</p>';
  }else if(s.mode!=='none'){
   const k=s.mode==='fixed'?'length':'count';
   html+='<div class="field">'+field(k,k==='length'?'CLIP LENGTH':'NUMBER OF CLIPS',s[k],k==='length'?'sec':'clips')+'</div>';keys.push(k);
@@ -197,8 +197,43 @@ function renderSettings(){
   };
  }
  if($('zoom')){$('zoom').value=s.zoom;$('zoom').oninput=e=>{s.zoom=+e.target.value;drawCrop()};$('centerCrop').onclick=()=>{Object.assign(s,{x:.5,y:.5,zoom:1});$('zoom').value=1;drawCrop()}}
- if(isSplitter()&&s.media)setupTimeline();
- for(const b of box.querySelectorAll('[data-mode]'))b.onclick=()=>{s.mode=b.dataset.mode;renderSettings();renderResults()};
+ if(isSplitter()&&s.media){
+  $('cutEditor')?.remove();
+  $('quickCut')?.remove();
+  const tools=document.createElement('div');
+  $('player').append(tools);
+  if(s.mode==='custom'){
+   tools.id='cutEditor';
+  }else{
+   tools.id='quickCut';
+   const manual=document.createElement('button');
+   manual.className='secondary';
+   manual.innerHTML=icon('scissors')+' Cut here';
+   manual.onclick=()=>{
+    const media=s.media,player=$('video'),time=player.currentTime;
+    player.pause();
+    s.mode='custom';
+    renderSettings();
+    renderResults();
+    const editor=$('cutEditor');
+    const finish=()=>{
+     if(!editor.isConnected||!$('addCut'))return;
+     const index=positionAt(media,time);
+     seekFrame(index);
+     if(index>0)addCut(index);
+     else $('cutHint').textContent='Drag the playbar to a position, then tap Cut here.';
+    };
+    if(media.loading)media.loading.then(finish,()=>{});else finish();
+   };
+   tools.append(manual);
+  }
+  setupTimeline();
+ }
+ for(const b of box.querySelectorAll('[data-mode]'))b.onclick=()=>{
+  s.mode=b.dataset.mode;
+  renderSettings();renderResults();
+  if($('cutEditor'))$('player').scrollIntoView({block:'center'});
+ };
  for(const k of keys){$(k).value=s[k];$(k).oninput=e=>{s[k]=e.target.value;if(k==='tempo')$('tempoSlider').value=s[k];if(k==='tempo'||k==='key')updatePreview();renderResults()}}
  if($('shape')){$('shape').value=s.portrait?'portrait':'square';$('shape').onchange=e=>{s.portrait=e.target.value==='portrait';renderResults()}}
 }
@@ -254,7 +289,7 @@ $('file').onchange=async()=>{
  if((song||kind==='audio')&&!m.audio)throw Error('Choose a file with an audio track.');
  if(!song&&kind!=='audio'&&!m.width)throw Error('Choose a file with a visual track.');
  if(kind==='story'&&!(m.duration>0))throw Error('Choose a video with a known duration.');
- if(kind==='story'||kind==='audio')Object.assign(s,{frames:[],past:[],future:[]});
+ if(kind==='story'||kind==='audio')Object.assign(s,{moving:null,frames:[],past:[],future:[]});
  if(kind==='audio')s.mode='none';
  if(kind==='grid')Object.assign(s,{x:.5,y:.5,zoom:1});
  window.mobileMedia?.release(s[song?'song':'media']?.id);m.name=f.name;s[song?'song':'media']=m;s.selected=0;s.message='';}catch(e){s.message=e.message}s.importing=false;if(s===current())render();
@@ -369,7 +404,7 @@ async function setupTimeline(){
   seek.before(wrap);wrap.append(seek);marks=document.createElement('div');marks.id='cutMarks';wrap.append(marks);
  }
  marks.replaceChildren();
- if(s.mode!=='custom'){seek.max=m.duration;seek.step='.01';seek.value=$('video').currentTime;seek.disabled=false;return}
+ if(s.mode!=='custom'){s.moving=null;seek.max=m.duration;seek.step='.01';seek.value=$('video').currentTime;seek.disabled=false;return}
  if(!m.times&&!isAudioEditor()){
   $('cutEditor').textContent='Reading video frames…';seek.disabled=true;
   try{
@@ -380,11 +415,46 @@ async function setupTimeline(){
    if(current()===s&&s.media===m&&$('cutEditor'))$('cutEditor').textContent=error.message;
    return;
   }
-  if(current()!==s||s.media!==m||!$('cutEditor'))return;
+  if(current()!==s||s.media!==m||seek!==$('seek')||!$('cutEditor'))return;
  }
  seek.disabled=false;seek.max=lastPosition(m);seek.step=1;
- $('cutEditor').innerHTML='<div class="cuthead"><label for="frameNumber" class="fieldlabel">PLAYHEAD FRAME</label><div><button class="textbtn history" id="undo" aria-label="Undo cut edit" title="Undo (Ctrl+Z)">↶</button><button class="textbtn history" id="redo" aria-label="Redo cut edit" title="Redo (Ctrl+Y)">↷</button></div></div><div class="cutrow"><div class="inputrow"><input id="frameNumber" type="number" min="1" step="1" aria-label="Playhead frame"><span class="unit"></span></div><button class="secondary" id="addCut">+ Add cut</button></div><div class="playtime">Cut time <output id="playTime"></output></div><p class="hint">Drag on a clip below and release to add a cut. Right-click also cuts at the pointer.</p><div id="cutList"></div>';
+ $('cutEditor').innerHTML='<div class="cuthead"><label for="frameNumber" class="fieldlabel">PLAYHEAD FRAME</label><div><button class="textbtn history" id="undo" aria-label="Undo cut edit" title="Undo (Ctrl+Z)">↶</button><button class="textbtn history" id="redo" aria-label="Redo cut edit" title="Redo (Ctrl+Y)">↷</button></div></div><div class="cutrow"><div class="inputrow"><input id="frameNumber" type="number" min="1" step="1" aria-label="Playhead frame"><span class="unit"></span></div><button class="secondary" id="addCut">Cut here</button></div><div class="playtime">Cut time <output id="playTime"></output></div><p class="hint">Tap a cut time to adjust it. Drag across a clip below to split it.</p><div id="cutList"></div>';
  const number=$('frameNumber'),audio=isAudioEditor();
+ const steps=document.createElement('div');
+ steps.className='cutSteps';
+ const unit=audio?'0.1 s':'1 frame';
+ steps.innerHTML='<button id="backStep">− '+unit+'</button><button id="listenCut">Replay 2 s</button><button id="nextStep">+ '+unit+'</button>';
+ $('cutEditor').querySelector('.cutrow').after(steps);
+ const cutButton=$('addCut');
+ $('cutEditor').prepend(cutButton);
+ const position=()=>positionAt(m,$('video').currentTime);
+ const nudge=direction=>{
+  const increment=audio?100:1;
+  seekFrame(Math.max(0,Math.min(lastPosition(m),position()+direction*increment)));
+ };
+ $('backStep').onclick=()=>nudge(-1);
+ $('nextStep').onclick=()=>nudge(1);
+ const video=$('video');
+ $('listenCut').onclick=async()=>{
+  const index=position(),end=positionTime(m,index);
+  video.pause();
+  if(end<=0){$('cutHint').textContent='Choose a position after the start to replay it.';return}
+  video.currentTime=Math.max(0,end-2);
+  const playButton=$('play');
+  await playButton.onclick();
+  if(video.paused||!steps.isConnected)return;
+  function stopAtCut(){
+   if(!steps.isConnected||video.paused)return;
+   if(video.currentTime>=end){seekFrame(index);return}
+   requestAnimationFrame(stopAtCut);
+  }
+  stopAtCut();
+ };
+ $('cutEditor').querySelector('.hint').id='cutHint';
+ const cancel=document.createElement('button');
+ cancel.id='cancelMove';cancel.className='textbtn';cancel.textContent='Cancel move';
+ cancel.onclick=()=>{s.moving=null;paintCuts()};
+ $('cutList').before(cancel);
  if(audio){
   number.min=0;number.step='.001';number.max=lastPosition(m)/1000;number.ariaLabel='Playhead seconds';
   document.querySelector('label[for=frameNumber]').textContent='PLAYHEAD TIME';number.nextElementSibling.textContent='sec';
@@ -401,8 +471,13 @@ async function setupTimeline(){
  number.required=true;
  const enteredPosition=()=>audio?Math.round(+number.value*1000):+number.value-1;
  number.oninput=()=>{if(number.validity.valid)seekFrame(enteredPosition())};
- number.onkeydown=e=>{if(e.key==='Enter'&&number.reportValidity())addCut(enteredPosition())};
- $('addCut').onclick=()=>{if(number.reportValidity())addCut(enteredPosition())};
+ const commit=()=>{
+  if(!number.reportValidity())return;
+  const index=video.paused?enteredPosition():position();
+  addCut(index);
+ };
+ number.onkeydown=e=>{if(e.key==='Enter')commit()};
+ $('addCut').onclick=commit;
  $('undo').onclick=()=>cutHistory(false);$('redo').onclick=()=>cutHistory(true);
  syncCursor(positionAt(m,$('video').currentTime));paintCuts();renderResults();
 }
@@ -410,29 +485,37 @@ async function setupTimeline(){
 function paintCuts(){
  const s=current();
  $('undo').disabled=!s.past.length;$('redo').disabled=!s.future.length;
+ const moving=s.moving!=null;
+ $('addCut').textContent=moving?'Move cut':'Cut here';
+ $('cancelMove').hidden=!moving;
+ $('cutHint').textContent=moving?'Scrub or step to a new position, then tap Move cut.':s.frames.length?'Tap a cut time to adjust it. Use × to remove it.':'Scrub or play, then tap Cut here. Drag across a clip below to split it.';
  const list=$('cutList'),marks=$('cutMarks');list.replaceChildren();marks.replaceChildren();
  for(const frame of s.frames){
   const chip=document.createElement('div');chip.className='cutchip';
-  const jump=document.createElement('button');jump.textContent=(isAudioEditor()?'':'F'+(frame+1)+' · ')+timestamp(positionTime(s.media,frame));jump.title='Seek to cut';jump.onclick=()=>seekFrame(frame);
+  const jump=document.createElement('button');jump.textContent=(isAudioEditor()?'':'F'+(frame+1)+' · ')+timestamp(positionTime(s.media,frame));jump.title='Adjust cut';jump.onclick=()=>{s.moving=frame;seekFrame(frame);paintCuts()};
+  chip.classList.toggle('moving',s.moving===frame);
   const remove=document.createElement('button');remove.textContent='×';remove.ariaLabel='Remove cut at '+jump.textContent;remove.onclick=()=>editCuts(s.frames.filter(f=>f!==frame));
   chip.append(jump,remove);list.append(chip);
   const tick=document.createElement('i');tick.style.left=100*frame/lastPosition(s.media)+'%';marks.append(tick);
  }
 }
 function editCuts(next){
- const s=current();s.past.push(s.frames);s.future=[];s.frames=next;
- $('status').textContent='';paintCuts();renderResults();
+ const s=current();s.moving=null;s.past.push(s.frames);s.future=[];s.frames=next;
+ if(!s.busy)$('status').textContent='';paintCuts();renderResults();
 }
 function addCut(frame){
  const s=current();
- if(frame<=0||frame>lastPosition(s.media)||!Number.isInteger(frame)){$('status').textContent=isAudioEditor()?'Choose a time inside the recording.':'Choose frame 2 or later to start a new clip.';return}
- if(s.frames.includes(frame)){$('status').textContent='A cut already starts at this frame.';return}
- editCuts([...s.frames,frame].sort((a,b)=>a-b));
+ if(frame<=0||frame>lastPosition(s.media)||!Number.isInteger(frame)){$('cutHint').textContent=isAudioEditor()?'Choose a time inside the recording.':'Choose frame 2 or later to start a new clip.';return}
+ if(s.moving===frame){s.moving=null;paintCuts();return}
+ if(s.frames.includes(frame)){$('cutHint').textContent='There is already a cut here.';return}
+ const next=s.frames.filter(value=>value!==s.moving);
+ next.push(frame);
+ editCuts(next.sort((a,b)=>a-b));
 }
 function cutHistory(redo){
  const s=current(),from=redo?s.future:s.past,to=redo?s.past:s.future;
  if(!from.length)return;
- to.push(s.frames);s.frames=from.pop();paintCuts();renderResults();$('status').textContent='';
+ s.moving=null;to.push(s.frames);s.frames=from.pop();paintCuts();renderResults();if(!s.busy)$('status').textContent='';
 }
 document.addEventListener('keydown',e=>{
  if(!$('undo')||!(e.ctrlKey||e.metaKey)||e.altKey)return;
@@ -480,7 +563,8 @@ function drawCrop(){
 function bindSequenceCut(card,boundaries,index){
  const media=current().media;
  card.classList.add('editable');
- card.title='Drag to preview a cut, then release to split';
+ let startX;
+ card.title='Tap to seek or drag to split';
  const marker=document.createElement('span');
  marker.className='sequenceMarker';card.append(marker);
  function preview(event){
@@ -496,14 +580,15 @@ function bindSequenceCut(card,boundaries,index){
  }
  card.onpointerdown=event=>{
   if(event.button!==0)return;
-  card.setPointerCapture(event.pointerId);
+  startX=event.clientX;card.setPointerCapture(event.pointerId);
   card.classList.add('scrubbing');preview(event);
  };
  card.onpointermove=event=>{if(card.hasPointerCapture(event.pointerId))preview(event)};
  card.onpointerup=event=>{
   if(!card.hasPointerCapture(event.pointerId))return;
   card.releasePointerCapture(event.pointerId);card.classList.remove('scrubbing');
-  addCut(preview(event));
+  const index=preview(event);
+  if(Math.abs(event.clientX-startX)>=8)addCut(index);
  };
  card.onlostpointercapture=()=>card.classList.remove('scrubbing');
  card.oncontextmenu=event=>{event.preventDefault();addCut(preview(event))};

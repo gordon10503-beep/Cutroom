@@ -28,3 +28,19 @@
  .filename{overflow-wrap:anywhere}
  .source>div:last-child{min-width:0}
 }
+#quickCut{padding:0 16px 12px}
+#quickCut button{width:100%;min-height:42px}
+#cutEditor{margin:0;padding:0 16px 14px}
+#cutEditor .cuthead{border-top:1px solid var(--line)}
+#cutEditor .history,#cutEditor .cutchip button{min-width:40px;min-height:40px}
+#cutEditor .cutchip.moving{outline:1px solid var(--coral)}
+#cutEditor .cutrow input{font-size:16px}
+#addCut{background:var(--coral);color:#241512;border:none;min-height:44px;font-size:14px}
+.cutSteps{display:flex;gap:6px;margin-top:9px}
+.cutSteps button{flex:1;min-height:43px;background:#262629;border:1px solid #414145;border-radius:7px;font-size:12px;padding:5px}
+#player .seekwrap input{height:26px;cursor:pointer}
+#cutMarks{bottom:-5px}
+#cancelMove{min-height:40px}
+#cutList{max-height:144px;overflow:auto;padding:2px}
+@media(max-width:790px){#cutEditor{padding-inline:12px}.clip.editable{touch-action:pan-y}.cutSteps button{min-width:0}}
+#cutEditor #addCut,#quickCut button{width:100%;background:var(--coral);color:#231411;border:0;font-weight:700;min-height:44px}#cutEditor #addCut{margin-bottom:6px}#cutEditor .cuthead{border:0}#quickCut{padding-top:6px}

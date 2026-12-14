@@ -27,11 +27,11 @@ Choose **Story splitter** for numbered MP4 files or open **Audio editor** for 24
 | --- | --- |
 | Fixed duration | Enter a clip length in seconds. A 134-second source with a 60-second interval produces clips of 60, 60, and 14 seconds. |
 | Equal parts | Enter a clip count to divide the full duration evenly. |
-| Custom cuts | Scrub the player or type a position, then select **Add cut**. You can also drag directly on a clip in the sequence and release to split it, or right-click at the desired position. |
+| Custom cuts | Scrub the player or type a position, then select **Cut here**. You can also drag directly on a clip in the sequence and release to split it, or right-click at the desired position. |
 
 Video frame numbers start at 1. A cut at frame 34 starts the next clip at that frame. The **Cut time** readout shows its source timestamp down to milliseconds. After frame indexing, the frame-rate readout shows FPS and labels variable-rate footage with its average. Custom video cuts use the source frame timestamps, including for variable-frame-rate footage. Audio accepts positions in seconds to three decimal places and exports at the source sample rate.
 
-Click a cut label to revisit it or its × to remove it. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
+Drag the playbar and tap **Cut here** under the player. This switches to manual cuts. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move cut**. Use × to remove it. Tap a clip to seek or drag across it to split. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
 
 ## Prepare a profile grid
 
