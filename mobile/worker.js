@@ -5,6 +5,7 @@ function audioFilter(key,speed,rate){
  const filters=[];
  if(pitch!==1)filters.push('asetrate='+Math.round(rate*pitch),'aresample='+rate);
  let factor=tempo/pitch;
+ if(!Number.isFinite(factor)||factor<=0||Math.round(rate*pitch)<1||rate*pitch>2147483647)throw Error('Pitch or tempo exceeds the audio engine range.');
  while(factor<.5){filters.push('atempo=0.5');factor*=2}
  while(factor>2){filters.push('atempo=2');factor/=2}
  if(factor!==1)filters.push('atempo='+factor);

@@ -962,7 +962,7 @@ function mountRuler(video,media){
  };
  function release(e){
   if(!fingers.delete(e.pointerId))return;
-  if(!gesture&&e.type==='pointerup'){video.pause();scrub(e)}
+  if(!gesture&&e.type==='pointerup'){video.pause();scrub(e);if(s.mode==='custom'&&(media.times||isAudioEditor()))syncCursor(positionAt(media,video.currentTime))}
   if(!fingers.size){gesture=null;delete ruler.dataset.drag}
  }
  ruler.onpointerup=ruler.onpointercancel=ruler.onlostpointercapture=release;
