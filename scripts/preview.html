@@ -11,14 +11,27 @@ button:hover{background:#393852}
 main{position:relative;flex:1;min-height:0;background:radial-gradient(ellipse at top,#292346,transparent 75%),#141625;overflow:hidden}
 iframe{border:0;position:absolute;top:50%;left:50%;box-shadow:0 0 0 9px #07070c,0 0 0 10px #545169,0 18px 90px #09091b;border-radius:18px;background:#101012}
 footer{font-size:13px;color:#c1bfd4}output{color:#c4b2ff;font:13px monospace}
+body.day{color:#1c2035;background:#fff;color-scheme:light}
+.day main{background:radial-gradient(ellipse at top,#e6e1fb,transparent 75%),#eef0f8}
+.day :is(select,button){background:#f5f6fb;color:#1c2035;border-color:#c7cad9}
+.day :is(output,footer){color:#575c70}
+.day strong{color:#a23d21}
+.day iframe{box-shadow:0 0 0 8px #252534,0 0 0 10px #c7cad9,0 18px 80px #12122520}
 </style>
 <header><strong>Cutroom.</strong><span>Mobile preview</span>
-<select id="device" aria-label="Screen size"><option value="360,800">Compact phone</option><option selected value="390,844">Phone</option><option value="430,932">Large phone</option><option value="768,1024">Tablet</option></select>
+<select id="device" aria-label="Screen size"><option value="320,568">Small phone</option><option value="360,800">Compact phone</option><option selected value="390,844">Phone</option><option value="430,932">Large phone</option><option value="768,1024">Tablet</option></select>
 <button id="rotate">Rotate</button><button id="reload">Reload</button><label><input type="checkbox" id="auto" checked> Live reload</label><output></output></header>
 <main><iframe title="Cutroom mobile editor" src="/index.html?preview" allow="fullscreen; autoplay"></iframe></main>
 <footer>Local preview · Exports stay in memory. Reloading clears imports and edits.</footer>
 <script>
 const $=id=>document.getElementById(id),screenFrame=document.querySelector('iframe'),area=document.querySelector('main');
+function followTheme(){
+ const root=screenFrame.contentDocument.documentElement;
+ const sync=()=>document.body.classList.toggle('day',root.dataset.theme==='day');
+ sync();new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['data-theme']});
+}
+screenFrame.addEventListener('load',followTheme);
+if(screenFrame.contentDocument?.readyState==='complete')followTheme();
 let landscape=sessionStorage.landscape==='true';
 $('device').value=sessionStorage.size||$('device').value;
 $('auto').checked=sessionStorage.auto!=='false';

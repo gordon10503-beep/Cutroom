@@ -1,5 +1,7 @@
 const $ = id => document.getElementById(id);
 const paths = {
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+ moon:'<path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>',
  scissors:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16 21 3"/>',
  grid:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18M12 3v18"/>',
  loop:'<path d="m17 2 4 4-4 4M3 12V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-2v3a3 3 0 0 1-3 3H3"/>',
@@ -42,12 +44,95 @@ function button(id, name, label){return '<button class="iconbtn" id="'+id+'" ari
 function field(key,label,value,unit='',text=false){
  return '<label class="fieldlabel" for="'+key+'">'+label+'</label><div class="inputrow"><input id="'+key+'" type="'+(text?'text':'number')+'" step="any"><span class="unit">'+unit+'</span></div>';
 }
+const compact=matchMedia('(max-width: 790px), (max-width: 1024px) and (max-height: 560px), (max-width: 1024px) and (pointer:coarse)');
+const ui={
+ media:document.querySelector('.media'),settings:document.querySelector('.settings'),
+ output:document.querySelector('.output'),apply:document.querySelector('.apply')
+};
+
+function setTheme(theme){
+ const day=theme==='day';
+ document.documentElement.dataset.theme=day?'day':'night';
+ $('theme').innerHTML=icon(day?'moon':'sun')+'<span>'+(day?'Night':'Day')+'</span>';
+ $('theme').ariaLabel=$('theme').title='Switch to '+(day?'night':'day')+' mode';
+}
+setTheme(document.documentElement.dataset.theme);
+$('theme').onclick=()=>{
+ const theme=document.documentElement.dataset.theme==='day'?'night':'day';
+ setTheme(theme);
+ try{localStorage.setItem('cutroom.theme',theme)}catch{}
+};
+
+// Move the editing controls on rotation, leaving the playing media attached.
+function layoutEditor(){
+ const small=compact.matches;
+ document.body.classList.toggle('compact',small);
+ if($('keepRatio'))$('zoomField').hidden=current().keep&&!small;
+ const pane=$('mobilePane'),tabs=$('mobileTabs');
+ if(small){
+  $('topbar').append($('headerActions'),$('import'));
+  pane.append(ui.settings,$('editTools'),$('delivery'),ui.output,$('source'));
+  $('mobileFooter').append(ui.apply);
+ }else{
+  document.querySelector('header').append($('headerActions'));
+  document.querySelector('.heading').append($('import'));
+  ui.media.append($('editTools'),$('source'));
+  document.querySelector('.workspace').append(ui.settings);
+  ui.settings.append(ui.apply);ui.apply.append($('delivery'));
+  document.querySelector('main').append(ui.output);
+ }
+ tabs.replaceChildren();
+ if(!small)return;
+ const s=current(),playable=isSplitter()&&s.media;
+ const sections=[];
+ if(task==='audio'||task==='loop')sections.push(['sound','Sound']);
+ if(task==='grid')sections.push(['grid','Layout'],['crop','Framing']);
+ if(isSplitter())sections.push(['cuts',task==='audio'?'Split':'Cuts']);
+ if(playable)sections.push(['captions','Captions'],['notes','Notes']);
+ sections.push(['results',isSplitter()?'Clips':task==='grid'?'Order':'Output']);
+ for(const [key,label] of sections){
+  const b=document.createElement('button');
+  b.textContent=label;b.dataset.pane=key;b.setAttribute('aria-controls','mobilePane');
+  b.onclick=()=>openPane(key);tabs.append(b);
+ }
+ const active=sections.some(([key])=>key===s.pane)?s.pane:sections[0][0];
+ updateOutputTab();openPane(active);
+}
+function updateOutputTab(){
+ const tab=$('mobileTabs').querySelector('[data-pane=results]');
+ if(!tab||!isSplitter())return;
+ const count=$('outputCount').textContent.split(' ')[0];
+ const splitting=current().mode!=='none';
+ tab.textContent=splitting?'Clips':'Output';
+ if(splitting&&/^\d+$/.test(count)){
+  const badge=document.createElement('span');badge.textContent=count;tab.append(badge);
+ }
+}
+function openPane(key){
+ if(!compact.matches)return;
+ const s=current();
+ if(key!=='results')for(const el of $('delivery').querySelectorAll('video,audio'))el.pause();
+ s.pane=key;document.body.dataset.pane=key;
+ for(const b of $('mobileTabs').children)b.setAttribute('aria-pressed',b.dataset.pane===key);
+ if($('ruler')){
+  const track=['captions','notes'].includes(key)?key:'cuts';
+  if(s.track!==track)selectTrack(track);
+ }
+ $('mobilePane').scrollTop=0;
+}
+compact.addEventListener('change',layoutEditor);
+function showResult(){
+ if(compact.matches)openPane('results');
+ else $('delivery').scrollIntoView({block:'nearest'});
+}
+
 let preview=null;
 function setupPreview(media,state){
  const session={media,state,context:null,ready:null,node:null};
  preview=session;
  async function play(){
   if(!media.paused){media.pause();return}
+  for(const el of $('delivery').querySelectorAll('audio,video'))el.pause();
   try{
    if(!session.context){
     const ctx=new AudioContext();session.context=ctx;
@@ -77,43 +162,50 @@ function updatePreview(){
 }
 function render(){
  $('video')?.pause();
+ for(const el of $('delivery').querySelectorAll('audio,video'))el.pause();
  if(preview){preview.media.pause();preview.context?.close();preview=null}
 
  const t=tools[task], s=current();
  document.body.dataset.tool=task;
  $('nav').innerHTML=Object.entries(tools).map(([k,v])=>'<button data-task="'+k+'" class="'+(k===task?'active':'')+'">'+icon(v[2])+v[0]+'</button>').join('');
- for(const b of $('nav').children)b.onclick=()=>{task=b.dataset.task;render()};
+ for(const b of $('nav').children)b.onclick=()=>{if(task!==b.dataset.task){task=b.dataset.task;render()}};
  $('title').textContent=$('crumb').textContent=t[0];$('subtitle').textContent=t[1];
  if(window.mobileMedia?.share&&!$('savedExports')){
-  const b=document.createElement('button');b.className='secondary';b.id='savedExports';b.textContent='Saved exports';
+  const b=document.createElement('button');b.className='secondary';b.id='savedExports';b.innerHTML=icon('layers')+'<span>Saved exports</span>';b.ariaLabel=b.title='Saved exports';
   b.onclick=openLibrary;
-  document.querySelector('header .session').replaceWith(b);
+  document.querySelector('.session').replaceWith(b);
  }
- $('import').innerHTML=icon('upload')+'Import '+t[3];$('settingsTitle').textContent=t[4];$('outputTitle').textContent=t[5];
+ $('import').ariaLabel='Import '+t[3];$('import').innerHTML=icon('upload')+'Import '+t[3];$('settingsTitle').textContent=t[4];$('outputTitle').textContent=t[5];
  $('export').innerHTML=icon('download')+t[6];$('export').disabled=!!s.busy;
- $('status').textContent=s.message||'';if(s.download)showDownload(s);else if(s.busy&&s.progress)displayProgress(s,s.progress);
- renderMedia();renderSettings();renderResults();
+ $('delivery').replaceChildren();$('status').textContent=s.message||'';if(s.download)showDownload(s);else if(s.busy&&s.progress)displayProgress(s,s.progress);
+ renderMedia();renderSettings();renderResults();layoutEditor();
 }
 function renderMedia(){
  const s=current(), m=s.media;
  $('resolution').textContent=m?.width?m.width+' × '+m.height:tools[task][3].toUpperCase();
- $('stage').innerHTML='';$('player').innerHTML='';$('source').innerHTML='';
+ $('viewer').onfocusout=$('viewer').onkeydown=null;
+ $('stage').innerHTML='';$('player').innerHTML='';$('editTools').replaceChildren();$('source').innerHTML='';
  if(task==='loop'&&s.song){
   const audio=document.createElement('audio');audio.src=previewUrl(s.song.id);
   $('player').innerHTML='<div class="controls">'+button('songPlay','play','Play soundtrack preview')+' Soundtrack preview</div>';
   $('player').append(audio);$('songPlay').onclick=setupPreview(audio,s);
   audio.onplay=audio.onpause=()=>{if(audio.isConnected)$('songPlay').innerHTML=icon(audio.paused?'play':'pause')};
  }
- if(!m){$('stage').innerHTML='<div class="empty">'+icon(tools[task][2])+'Import '+(isAudioEditor()?'an audio file':task==='grid'?'a photo':'a GIF')+' to begin</div>';return}
+ if(!m){
+  const empty=document.createElement('button');empty.className='empty';
+  empty.innerHTML=icon(tools[task][2])+'Import '+(isAudioEditor()?'an audio file':task==='grid'?'a photo':'a GIF')+' to begin';
+  empty.onclick=()=>choose();$('stage').append(empty);return;
+ }
  const url=previewUrl(m.id);
  if(isSplitter()){
-  $('stage').innerHTML=isAudioEditor()?'<div class="empty">'+icon('audio')+'Audio preview<audio id="video" preload="auto"></audio></div>':'<video id="video" playsinline preload="auto"></video><span class="over">SOURCE PREVIEW</span>';
+  $('stage').innerHTML=isAudioEditor()?'<div class="empty">'+icon('audio')+'<span id="audioName"></span><audio id="video" preload="auto"></audio></div>':'<video id="video" playsinline preload="auto"></video><span class="over">SOURCE PREVIEW</span>';
+  if(isAudioEditor())$('audioName').textContent=$('audioName').title=m.name;
   const v=$('video');if(m.thumb)v.poster=m.thumb;v.src=url;
   $('player').innerHTML='<div class="controls">'+button('play','play','Play preview')+'<span class="time" id="clock"></span><input type="range" id="seek" aria-label="Seek media" min="0" step=".01">'+button('volume','volume','Toggle sound')+(isAudioEditor()?'':button('full','full','Fullscreen'))+'</div>';
   const sync=()=>{if(v!==$('video'))return;updateRuler(v.currentTime);if(s.mode==='custom'&&(m.times||isAudioEditor())){syncCursor(positionAt(m,v.currentTime))}else{$('seek').value=v.currentTime}};
   mountRuler(v,m);
   $('seek').max=m.duration;sync();v.ontimeupdate=sync;
-  v.onplay=v.onpause=()=>{if(!v.isConnected)return;cancelAnimationFrame(v.follow);if(!v.paused)followPlayback(v);$('play').innerHTML=icon(v.paused?'play':'pause');$('play').ariaLabel=v.paused?'Play preview':'Pause preview'};
+  v.onplay=v.onpause=()=>{if(!v.isConnected)return;cancelAnimationFrame(v.follow);if(!v.paused){for(const el of $('delivery').querySelectorAll('audio,video'))el.pause();followPlayback(v)}$('play').innerHTML=icon(v.paused?'play':'pause');$('play').ariaLabel=v.paused?'Play preview':'Pause preview'};
   $('play').onclick=()=>v.paused?v.play().catch(()=>{$('status').textContent='Preview unavailable for this codec. Export is available.'}):v.pause();
   if(isAudioEditor())$('play').onclick=setupPreview(v,s);
   $('seek').oninput=e=>{if(s.mode==='custom'&&(m.times||isAudioEditor()))seekFrame(+e.target.value);else{v.pause();v.currentTime=+e.target.value}};$('volume').onclick=()=>{v.muted=!v.muted;$('volume').innerHTML=icon(v.muted?'mute':'volume')};
@@ -135,33 +227,42 @@ function renderMedia(){
 function renderSettings(){
  const s=current(), box=$('settings');let html='', keys=[];
  if(task==='audio'||task==='loop'){
-  html+='<div class="field">'+field('key','PITCH SHIFT',s.key,'semitones')+'</div><div class="field">'+field('tempo','TEMPO MULTIPLIER',s.tempo,'×')+'</div>';
+  html+='<div class="soundFields"><div class="field">'+field('key','PITCH SHIFT',s.key,'semitones')+'</div><div class="field">'+field('tempo','TEMPO MULTIPLIER',s.tempo,'×')+'</div></div>';
   keys.push('key','tempo');
  }
  if(isSplitter()){
- const modes=[['fixed','Fixed duration','Set a length for each clip'],['equal','Equal parts','Divide into a set number of clips'],['custom','Custom cuts','Choose your own cut points']];
- if(isAudioEditor())modes.unshift(['none','No cut','Export the whole recording as one WAV']);
- html+='<div class="fieldlabel splitlabel">'+(isAudioEditor()?'AUDIO SPLITTING':'SPLIT MODE')+'</div>'+modes.map(([k,a,b])=>'<button class="option '+(s.mode===k?'active':'')+'" data-mode="'+k+'" aria-pressed="'+(s.mode===k)+'"><i class="radio"></i><span><strong>'+a+'</strong><small>'+b+'</small></span></button>').join('');
+ const modes=[['fixed','Fixed duration'],['equal','Equal parts'],['custom','Custom cuts']];
+ if(isAudioEditor())modes.unshift(['none','No cut']);
+ html+='<div class="splitFields"><div class="fieldlabel splitlabel"><label for="splitMode">SPLIT MODE</label></div>'+
+  '<div class="inputrow"><select id="splitMode">'+modes.map(([key,label])=>
+   '<option value="'+key+'"'+(s.mode===key?' selected':'')+'>'+label+'</option>').join('')+'</select></div>';
  if(s.mode==='custom'){
   if(!s.media)html+='<p class="hint">Import audio to place cuts.</p>';
  }else if(s.mode!=='none'){
   const k=s.mode==='fixed'?'length':'count';
   html+='<div class="field">'+field(k,k==='length'?'CLIP LENGTH':'NUMBER OF CLIPS',s[k],k==='length'?'sec':'clips')+'</div>';keys.push(k);
  }
+ html+='</div>';
  }else if(task==='grid'){
- html='<label class="ratioLock"><input id="keepRatio" type="checkbox"> Keep original ratio</label><p class="hint" id="ratioHint"></p>'+field('rows','ROWS',s.rows)+'<div class="field">'+field('cols','COLUMNS',s.cols)+'</div><div class="field"><label class="fieldlabel" for="shape">TILE SHAPE</label><div class="inputrow"><select id="shape"><option value="portrait">Portrait · 3:4</option><option value="square">Square · 1:1</option></select></div></div>';keys=['rows','cols'];
- html+='<div class="field"><label class="fieldlabel" for="zoom">CROP ZOOM</label><input id="zoom" type="range" min="1" max="4" step=".01"><button class="textbtn" id="centerCrop">Reset framing</button></div>';
+ html='<div class="gridLock"><label class="ratioLock"><input id="keepRatio" type="checkbox"> Keep original ratio</label></div><p class="hint" id="ratioHint"></p>'+field('rows','ROWS',s.rows)+'<div class="field">'+field('cols','COLUMNS',s.cols)+'</div><div class="field"><label class="fieldlabel" for="shape">TILE SHAPE</label><div class="inputrow"><select id="shape"><option value="portrait">Portrait · 3:4</option><option value="square">Square · 1:1</option></select></div></div>';keys=['rows','cols'];
+ html+='<div class="field" id="zoomField"><div class="resetRow"><label class="fieldlabel" for="zoom">CROP ZOOM</label><button class="textbtn" id="centerCrop">Reset framing</button></div><input id="zoom" type="range" min="1" max="4" step=".01"><p class="hint lockHint" hidden>Turn off Keep original ratio in Layout to zoom or crop.</p></div>';
 
  }
  const audioImport=task==='loop'?'<button class="secondary" id="song">'+icon('audio')+'Import audio</button>':'';
  const imports='<div class="importgroup"><div class="fieldlabel">SOURCE MEDIA</div><div class="importbuttons"><button class="secondary" id="panelImport">'+icon('upload')+'Import '+tools[task][3]+'</button>'+audioImport+'</div></div>';
  box.innerHTML=imports+html;
+ if(task==='grid'){
+  const dimensions=document.createElement('div');dimensions.className='dimensions';
+  const rowLabel=box.querySelector('[for=rows]'),rowInput=$('rows').parentElement;
+  const rows=document.createElement('div');rowLabel.before(dimensions);
+  rows.append(rowLabel,rowInput);dimensions.append(rows,$('cols').closest('.field'));
+ }
  addResets(s,box);
  $('panelImport').onclick=()=>choose();
  if($('song')){
   $('song').onclick=()=>choose(true);
   if(s.song){
-   const name=document.createElement('div');name.className='meta';name.textContent='Soundtrack · '+s.song.name;
+   const name=document.createElement('div');name.className='meta';name.title=s.song.name;name.textContent='Soundtrack · '+s.song.name;
    box.querySelector('.importgroup').append(name);
   }
  }
@@ -204,7 +305,7 @@ function renderSettings(){
   $('cutEditor')?.remove();
   $('quickCut')?.remove();
   const tools=document.createElement('div');
-  $('player').append(tools);
+  $('editTools').append(tools);
   if(s.mode==='custom'){
    tools.id='cutEditor';
   }else{
@@ -218,13 +319,14 @@ function renderSettings(){
   setupTimeline();
   selectTrack(s.track||'cuts');
  }
- for(const b of box.querySelectorAll('[data-mode]'))b.onclick=()=>{
-  s.mode=b.dataset.mode;s.track='cuts';
+ if($('splitMode'))$('splitMode').onchange=e=>{
+  s.mode=e.target.value;s.track='cuts';s.pane='cuts';
   if(s.media&&s.mode!=='custom')s.media.pendingCuts=[];
   renderSettings();renderResults();
-  if($('cutEditor'))$('player').scrollIntoView({block:'center'});
+  $('splitMode').focus({preventScroll:true});
+  if(compact.matches)$('mobilePane').scrollTop=0;
  };
- for(const k of keys){$(k).value=s[k];$(k).oninput=e=>{s[k]=e.target.value;if(k==='rows'||k==='cols')matchGrid(k);if(k==='tempo')$('tempoSlider').value=s[k];if(k==='tempo'||k==='key')updatePreview();renderResults()}}
+ for(const k of keys){$(k).value=s[k];$(k).oninput=e=>{s[k]=e.target.value;if(k==='rows'||k==='cols')matchGrid(k);if(k==='tempo')$('tempoSlider').value=s[k];if(k==='tempo'||k==='key'){updatePreview();if(isAudioEditor()&&s.mode!=='none')return}renderResults()}}
  if($('keepRatio')){
   $('keepRatio').checked=s.keep;
   $('keepRatio').onchange=e=>{
@@ -245,6 +347,7 @@ function points(s){
 function renderResults(){
  if($('ruler'))updateRuler($('video').currentTime);
  const s=current(),box=$('results');$('outputCount').textContent='';box.innerHTML='';
+ if(compact.matches)queueMicrotask(updateOutputTab);
  const splitting=isSplitter()&&s.mode!=='none';
  $('outputTitle').textContent=splitting?'Clip sequence':tools[task][5];
  $('export').innerHTML=icon('download')+(splitting?'Export clips':tools[task][6]);
@@ -288,9 +391,10 @@ $('file').onchange=async()=>{
  if((song||kind==='audio')&&!m.audio)throw Error('Choose a file with an audio track.');
  if(!song&&kind!=='audio'&&!m.width)throw Error('Choose a file with a visual track.');
  if(kind==='story'&&!(m.duration>0))throw Error('Choose a video with a known duration.');
- if(kind==='story'||kind==='audio')Object.assign(s,{moving:null,frames:[],past:[],future:[],track:'cuts'});
+ if(kind==='story'||kind==='audio')Object.assign(s,{moving:null,frames:[],past:[],future:[],track:'cuts',pane:kind==='audio'?'sound':'cuts'});
  if(kind==='audio')s.mode='none';
- if(kind==='grid')Object.assign(s,{x:.5,y:.5,zoom:1});
+ if(kind==='grid')Object.assign(s,{x:.5,y:.5,zoom:1,pane:'grid'});
+ if(kind==='loop')s.pane='sound';
  window.mobileMedia?.release(s[song?'song':'media']?.id);m.name=f.name;s[song?'song':'media']=m;s.selected=0;s.message='';}catch(e){s.message=e.message}s.importing=false;if(s===current())render();
 };
 function displayProgress(s,event){
@@ -337,13 +441,14 @@ function openLibrary(){
  }).catch(error=>{list.textContent=error.message});
 }
 function clearDownload(s){
+ if(s===current())$('delivery').replaceChildren();
  for(const item of s.download?.files||[s.download]){
   if(item?.blob&&item.url)URL.revokeObjectURL(item.url);
  }
  s.download=null;
 }
 function showDownload(s){
- const file=s.download,container=$('status');container.textContent='Export saved. ';
+ const file=s.download,container=$('delivery');$('status').textContent='';container.textContent='Export saved. ';
  if(window.mobileMedia?.testing){
   container.textContent='Preview ready · held in memory';
   for(const item of file.files||[file]){
@@ -358,6 +463,10 @@ function showDownload(s){
     if(type==='text')item.blob.text().then(t=>el.textContent=t);
     else{el.src=item.url;el.controls=true}
     const link=document.createElement('a');link.href=item.url;link.download=item.name;link.textContent='Save a copy';
+    if(type==='video'||type==='audio')el.onplay=()=>{
+     $('video')?.pause();preview?.media.pause();
+     for(const other of container.querySelectorAll('audio,video'))if(other!==el)other.pause();
+    };
     details.append(el,link);
    };
    details.open=!container.querySelector('details');container.append(details);
@@ -370,7 +479,7 @@ function showDownload(s){
   if(file.location)action(container,'Open Downloads',()=>mobileMedia.downloads.open());
   action(container,'Share all',()=>mobileMedia.share(file));
   action(container,'Saved exports',openLibrary);
-  container.scrollIntoView({block:'nearest'});
+
  }else if(file.path){
   const message=document.createElement('div');
   message.textContent=file.location?'Saved to '+file.location:'Saved in Cutroom';
@@ -385,7 +494,7 @@ function showDownload(s){
    });
   }else action(container,'Saved exports',openLibrary);
   action(container,'Share',()=>mobileMedia.share(file));
-  container.scrollIntoView({block:'nearest'});
+
  }else{
   const a=document.createElement('a');a.href=file.url;a.download=file.name;a.textContent='Download '+file.name;container.append(a);
   if(file.folderId)action(container,'Open export folder',()=>request('/open-folder',JSON.stringify({id:file.folderId})));
@@ -398,7 +507,7 @@ $('export').onclick=async()=>{
  if(isSplitter()&&s.mode!=='none'){const boundaries=points(s);if(window.mobileMedia)data.boundaries=boundaries;if(s.mode==='custom'){if(isAudioEditor())data.points=boundaries.slice(1,-1);else data.frames=s.frames}}
  data.sourceDuration=(task==='loop'?s.song:s.media)?.duration;s.busy=true;s.message='Exporting…';$('export').disabled=true;displayProgress(s,{label:'Preparing export'});$('status').scrollIntoView({block:'nearest'});
  s.download=await request('/export',JSON.stringify(data),{'Content-Type':'application/json','Accept':'application/x-ndjson'},event=>displayProgress(s,event));s.message='';
- if(current()===s){showDownload(s);if(s.download.blob&&!window.mobileMedia?.testing)$('status').querySelector('a').click()}
+ if(current()===s){showDownload(s);showResult();if(s.download.blob&&!window.mobileMedia?.testing)$('delivery').querySelector('a').click()}
  }catch(e){s.message=e.message;if(s===current()){$('status').textContent=e.message;$('status').scrollIntoView({block:'nearest'})}}
  finally{s.busy=false;if(s===current())$('export').disabled=false}
 };
@@ -462,7 +571,10 @@ async function setupTimeline(){
  steps.innerHTML='<button id="backStep">− '+unit+'</button><button id="listenCut">Replay 2 s</button><button id="nextStep">+ '+unit+'</button>';
  $('cutEditor').querySelector('.cutrow').after(steps);
  const cutButton=$('addCut');
- $('cutEditor').prepend(cutButton);
+ const actionRow=document.createElement('div');actionRow.className='cutActions';
+ actionRow.append(cutButton,$('undo'),$('redo'));
+ $('cutEditor').prepend(actionRow);
+ $('cutEditor').querySelector('.cuthead div').remove();
  const position=()=>positionAt(m,$('video').currentTime);
  const nudge=direction=>{
   const increment=audio?100:1;
@@ -504,6 +616,9 @@ async function setupTimeline(){
   }else{output.textContent=m.fps?Number(m.fps.toFixed(3))+' fps (reported)':'Single frame'}
   $('playTime').parentElement.after(row);
   number.max=m.times.length;number.nextElementSibling.textContent='/ '+m.times.length}
+ const detail=document.createElement('div');detail.className='cutDetails';
+ steps.before(detail);
+ detail.append($('cutEditor').querySelector('.cuthead'),$('cutEditor').querySelector('.cutrow'),...$('cutEditor').querySelectorAll('.playtime'));
  number.required=true;
  const enteredPosition=()=>audio?Math.round(+number.value*1000):+number.value-1;
  number.oninput=()=>{if(number.validity.valid)seekFrame(enteredPosition())};
@@ -530,11 +645,11 @@ function paintCuts(){
  const moving=s.moving!=null;
  $('addCut').textContent=moving?'Move cut':'Cut here';
  $('cancelMove').hidden=!moving;
- $('cutHint').textContent=moving?'Scrub or step to a new position, then tap Move cut.':s.frames.length?'Tap a cut time to adjust it. Use × to remove it.':'Scrub or play, then tap Cut here. Drag across a clip below to split it.';
+ $('cutHint').textContent=moving?'Scrub or step to a new position, then tap Move cut.':s.frames.length?'Tap a cut time to adjust it. Use × to remove it.':'Drag the timeline or play, then tap Cut here.';
  const list=$('cutList'),marks=$('cutMarks');list.replaceChildren();marks.replaceChildren();
  for(const frame of s.frames){
   const chip=document.createElement('div');chip.className='cutchip';
-  const jump=document.createElement('button');jump.textContent=(isAudioEditor()?'':'F'+(frame+1)+' · ')+timestamp(positionTime(s.media,frame));jump.title='Adjust cut';jump.onclick=()=>{s.moving=frame;seekFrame(frame);paintCuts()};
+  const jump=document.createElement('button');jump.textContent=(isAudioEditor()?'':'F'+(frame+1)+' · ')+timestamp(positionTime(s.media,frame));jump.title='Adjust cut';jump.onclick=()=>{s.moving=frame;seekFrame(frame);paintCuts();if(compact.matches)$('mobilePane').scrollTop=0};
   chip.classList.toggle('moving',s.moving===frame);
   const remove=document.createElement('button');remove.textContent='×';remove.ariaLabel='Remove cut at '+jump.textContent;remove.onclick=()=>editCuts(s.frames.filter(f=>f!==frame));
   chip.append(jump,remove);list.append(chip);
@@ -560,11 +675,13 @@ function cutHistory(redo){
  s.moving=null;to.push(s.frames);s.frames=from.pop();paintCuts();renderResults();if(!s.busy)$('status').textContent='';
 }
 document.addEventListener('keydown',e=>{
- if(e.target.matches('input,textarea')||!$('undo')||$('cutEditor').hidden||!(e.ctrlKey||e.metaKey)||e.altKey)return;
+ if((compact.matches&&current().pane!=='cuts')||e.target.matches('input,textarea,select')||!$('undo')||$('cutEditor').hidden||!(e.ctrlKey||e.metaKey)||e.altKey)return;
  const key=e.key.toLowerCase();
  if(key==='z'||key==='y'){e.preventDefault();cutHistory(key==='y'||e.shiftKey)}
 });
 
+const stageResize=new ResizeObserver(()=>{if($('cropWindow'))drawCrop()});
+stageResize.observe($('stage'));
 function mountCrop(media){
  const stage=$('stage');
  stage.innerHTML='<div id="cropWindow" tabindex="0" aria-label="Photo crop. Drag or use arrow keys to move the photo."><img draggable="false" alt="Selected photo crop"><div class="guide"></div></div>';
@@ -597,7 +714,7 @@ function drawCrop(){
  const crop=$('cropWindow');if(!crop)return;
  const s=states.grid,ratio=s.cols/s.rows*(s.portrait?.75:1),img=crop.querySelector('img');
  if(![+s.rows,+s.cols].every(n=>Number.isInteger(n)&&n>=1&&n<=10)||!img.naturalWidth)return;
- crop.style.aspectRatio=ratio;crop.style.width=Math.min(100,ratio*100*9/16)+'%';
+ crop.style.aspectRatio=ratio;crop.style.width=Math.min($('stage').clientWidth,ratio*$('stage').clientHeight)+'px';
  const imageRatio=img.naturalWidth/img.naturalHeight;
  crop.classList.toggle('locked',s.keep);
  img.style.width=100*Math.max(1,imageRatio/ratio)*s.zoom+'%';img.style.height=100*Math.max(1,ratio/imageRatio)*s.zoom+'%';
@@ -654,11 +771,11 @@ function addResets(s,box){
   reset(row,label.textContent.toLowerCase(),()=>{field.value=value;field.dispatchEvent(new Event('input'))});
  }
  if(task==='grid'){
-  reset(box.querySelector('.ratioLock').parentElement,'grid',()=>{
+  reset(box.querySelector('.gridLock'),'grid',()=>{
    Object.assign(s,{keep:false,rows:3,cols:3,portrait:true,x:.5,y:.5,zoom:1});
    renderSettings();renderResults();
   });
-  box.lastChild.textContent='Reset grid';
+  box.querySelector('.gridLock .resetSetting').textContent='Reset grid';
  }
  if(isSplitter()){
   reset(box.querySelector('.splitlabel'),'split settings',()=>{
@@ -673,7 +790,9 @@ function matchGrid(changed){
  const s=states.grid;
  if(!$('keepRatio'))return;
  $('zoom').disabled=s.keep;
- $('centerCrop').hidden=s.keep;
+ $('zoomField').hidden=s.keep&&!compact.matches;
+ $('centerCrop').disabled=s.keep;
+ $('zoomField').querySelector('.lockHint').hidden=!s.keep;
  const hint=document.querySelector('.crophint');
  if(hint)hint.textContent=s.keep?'Full photo · borders appear where needed':'Drag the photo to frame your grid.';
  $('ratioHint').textContent=s.keep?'Rows and columns adjust together.':'';
@@ -695,6 +814,7 @@ function markCut(s){
  if(s.mode!=='custom'){
   s.mode='custom';renderSettings();renderResults();
  }
+ if(compact.matches&&s.pane!=='cuts')openPane('cuts');
  if($('pendingCut'))$('pendingCut').textContent='Cut here · '+s.media.pendingCuts.length+' queued';
  if(isAudioEditor()||s.media.times)addCut(positionAt(s.media,time));
 }
@@ -705,7 +825,20 @@ function mountRuler(video,media){
  panel.className='timelinePanel';
  panel.innerHTML='<div class="rulerHead"><button id="zoomOut" aria-label="Zoom out">−</button><button id="fitTime">Fit</button><button id="zoomIn" aria-label="Zoom in">+</button><span id="scaleText"></span></div><div id="ruler" role="slider" tabindex="0" aria-label="Timeline" aria-valuemin="0"><div id="ticks"></div><div id="pins"></div><i id="needle"></i></div><div class="tracks"><button data-track="cuts">Cuts</button><button data-track="captions">Captions</button><button data-track="notes">Notes</button></div><div id="cuePanel" hidden></div>';
  $('player').append(panel);
+ $('editTools').append($('cuePanel'));
  const ruler=$('ruler');
+ const toggle=document.createElement('button');
+ toggle.id='timelineZoom';toggle.ariaLabel='Timeline zoom';toggle.setAttribute('aria-expanded','false');
+ const zoomBar=panel.querySelector('.rulerHead');
+ zoomBar.id='zoomControls';toggle.setAttribute('aria-controls',zoomBar.id);
+ $('clock').after(toggle);
+ function showZoom(visible){
+  panel.classList.toggle('zooming',visible);
+  toggle.setAttribute('aria-expanded',String(visible));
+ }
+ toggle.onclick=()=>showZoom(!panel.classList.contains('zooming'));
+ $('viewer').onkeydown=e=>{if(e.key==='Escape'&&panel.classList.contains('zooming')){showZoom(false);toggle.focus()}};
+ $('viewer').onfocusout=e=>{if(!zoomBar.contains(e.relatedTarget)&&e.relatedTarget!==toggle)showZoom(false)};
  ruler.setAttribute('aria-valuemax',media.duration);
  media.magnification??=1;
  function zoom(value){
@@ -714,8 +847,8 @@ function mountRuler(video,media){
  }
  $('zoomIn').onclick=()=>zoom(media.magnification*2);
  $('zoomOut').onclick=()=>zoom(media.magnification/2);
- $('fitTime').onclick=()=>zoom(1);
- for(const b of panel.querySelectorAll('[data-track]'))b.onclick=()=>selectTrack(b.dataset.track);
+ $('fitTime').onclick=()=>{zoom(1);showZoom(false)};
+ for(const b of panel.querySelectorAll('[data-track]'))b.onclick=()=>{s.pane=b.dataset.track;selectTrack(s.pane)};
  function scrub(e){
   const rect=ruler.getBoundingClientRect();
   video.currentTime=media.viewStart+clamp((e.clientX-rect.left)/rect.width)*media.duration/media.magnification;
@@ -723,7 +856,7 @@ function mountRuler(video,media){
  }
  ruler.onpointerdown=e=>{
   if(e.button!==0)return;
-  video.pause();ruler.setPointerCapture(e.pointerId);ruler.dataset.drag='1';scrub(e);
+  showZoom(false);video.pause();ruler.setPointerCapture(e.pointerId);ruler.dataset.drag='1';scrub(e);
  };
  ruler.onpointermove=e=>{if(ruler.hasPointerCapture(e.pointerId))scrub(e)};
  ruler.oncontextmenu=e=>{
@@ -763,7 +896,7 @@ function updateRuler(time){
  const signature=[track,start,span,s.mode].join('/');
  if(ruler.signature===signature&&ruler.values===values)return;
  ruler.signature=signature;ruler.values=values;
- $('scaleText').textContent=m.magnification+'×';
+ $('timelineZoom').textContent=$('scaleText').textContent=m.magnification+'×';
  $('ticks').replaceChildren();$('pins').replaceChildren();
  for(let i=0;i<=4;i++){
   const label=document.createElement('span'),t=start+span*i/4;
@@ -800,6 +933,7 @@ function selectTrack(track){
    const input=document.createElement('input');input.placeholder=caption?'Caption text':'Note';input.value=cue.text;
    input.ariaLabel=input.placeholder+' at '+jump.textContent;
    input.oninput=()=>{cue.text=input.value};
+   input.onfocus=()=>{if(compact.matches)list.scrollTop=row.offsetTop};
    const remove=document.createElement('button');remove.textContent='×';remove.ariaLabel='Remove '+jump.textContent;
    remove.onclick=()=>{m.cues[track]=cues.filter(c=>c!==cue);refresh()};
    row.append(jump,input,remove);list.append(row);
@@ -830,9 +964,9 @@ function selectTrack(track){
   const file=new Blob([text+'\n'],{type:'text/plain;charset=utf-8'});
   if(window.mobileMedia?.testing){
    clearDownload(s);s.download={name,blob:file};showDownload(s);
-   $('status').scrollIntoView({block:'nearest'});
+   showResult();
   }else if(window.mobileMedia?.share){
-   try{const saved=await mobileMedia.saveText(file,name);showDownload({download:saved})}
+   try{const saved=await mobileMedia.saveText(file,name);clearDownload(s);s.download=saved;if(s===current()){showDownload(s);showResult()}}
    catch(error){$('status').textContent=error.message}
   }else{
    const link=document.createElement('a');link.href=URL.createObjectURL(file);link.download=name;link.click();

@@ -2,6 +2,21 @@
 
 Cutroom is a local media editor for preparing Instagram stories, profile grids, and song covers. Windows runs the editor in your browser. The Android and iOS projects package it in a WebView with an offline media engine.
 
+## Editing on a phone
+
+Tap the sun or moon in the top bar to switch between day and night. Cutroom starts in night mode and remembers the last selection in local storage for that browser address or app.
+
+The preview stays on screen as you change panels. Rotate the phone to put the preview beside the controls. Scroll inside the active panel for longer lists. Export stays at the bottom, and completed files appear in the results panel.
+
+| Tool | Panels |
+| --- | --- |
+| Story splitter | Choose **Cuts** to select a split mode or tap **Cut here** during playback. Open **Clips** to review the sequence. |
+| Audio editor | Change pitch and tempo in **Sound**. Open **Split** for optional cuts. |
+| Photo grid | Set rows, columns, and aspect ratio in **Layout**. Use **Framing** for zoom and reset. Check **Order** before posting. |
+| GIF looper | Import a GIF at the top and add a soundtrack in **Sound**. Check the adjusted duration in **Output**. |
+
+For video and audio, drag the time ruler to seek and tap **1×** to reveal timeline zoom. Use **Captions** and **Notes** to mark times without changing any cuts. The stacked layers button in the installed mobile app opens saved exports.
+
 ## Preview the mobile app on a laptop
 
 On a fresh checkout, install Node.js 22 or newer and run `npm ci` once. Double-click **Preview Mobile.cmd** on Windows. You can also run `node scripts/preview.mjs --no-open` and open [the local preview](http://127.0.0.1:8790/). Keep the terminal running. Press Ctrl+C in the terminal to stop it.
