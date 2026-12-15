@@ -4,6 +4,7 @@ import {Filesystem, Directory} from '@capacitor/filesystem';
 import {Share} from '@capacitor/share';
 
 const downloads=Capacitor.getPlatform()==='android'?registerPlugin('CutroomDownloads'):null;
+const story=downloads?registerPlugin('CutroomStory'):null;
 const sources=new Map();
 const testing=!Capacitor.isNativePlatform()&&new URLSearchParams(location.search).has('preview');
 function job(operation,payload,onProgress,savePart){
@@ -54,11 +55,13 @@ async function request(route,body,headers,onProgress){
   if(headers['X-Tool']==='grid'){
    const img=await createImageBitmap(file);meta={width:img.width,height:img.height};img.close();
   }else meta=await job('probe',{file});
-  sources.set(id,{file,url:URL.createObjectURL(file)});return {...meta,id};
+  const token=story&&headers['X-Tool']==='story'?(await story.claimVideo()).token:null;
+  sources.set(id,{file,url:URL.createObjectURL(file),token,audio:meta.audio});return {...meta,id};
  }
  const options=JSON.parse(body);
- const file=sources.get(options.id)?.file??new File([await (await fetch('assets/alpine-session.mp4')).blob()],'sample.mp4');
- if(route==='/frames')return job('frames',{file});
+ const source=sources.get(options.id);
+ const getFile=async()=>source?.file??new File([await (await fetch('assets/alpine-session.mp4')).blob()],'sample.mp4');
+ if(route==='/frames')return job('frames',{file:await getFile()});
  const {task}=options;
  const native=Capacitor.isNativePlatform();
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
@@ -82,8 +85,24 @@ async function request(route,body,headers,onProgress){
  }
  let blob;
  try{
-  if(task==='grid')await grid(file,options,onProgress,savePart);
-  else blob=await job('export',{file,song:sources.get(options.song)?.file,options},onProgress,savePart);
+  const token=options.id==='sample'?'sample':source?.token;
+  if(task==='story'&&story&&token){
+   const ranges=options.ranges??options.boundaries.slice(1).map((end,i)=>[options.boundaries[i],end]);
+   const listener=await story.addListener('progress',event=>onProgress?.(event));
+   try{
+    const result=await story.exportClips({token,stamp,ranges,frames:options.frames,audio:source?.audio??true,
+     mp4:!source||/\.mp4$/i.test(source.file.name)});
+    files.push(...result.files);
+   }catch(e){
+    if(e.code!=='FALLBACK')throw e;
+   }finally{await listener.remove()}
+   if(files.length<total)options.fromIndex=files.length;
+  }
+  if(task==='grid')await grid(await getFile(),options,onProgress,savePart);
+  else if(!files.length||files.length<total){
+   const progress=task==='story'&&story?event=>onProgress?.({...event,label:event.label+' · Keep app open'}):onProgress;
+   blob=await job('export',{file:await getFile(),song:sources.get(options.song)?.file,options},progress,savePart);
+  }
  }catch(error){
   if(!testing&&files.length)throw Error(files.length+' of '+total+' files saved. See Saved exports. '+error.message);
   throw error;

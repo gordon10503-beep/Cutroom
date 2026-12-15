@@ -28,8 +28,8 @@
  .filename{overflow-wrap:anywhere}
  .source>div:last-child{min-width:0}
 }
-#quickCut{padding:0 16px 12px}
-#quickCut button{width:100%;min-height:42px}
+
+
 #cutEditor{margin:0;padding:0 16px 14px}
 #cutEditor .cuthead{border-top:1px solid var(--line)}
 #cutEditor .history,#cutEditor .cutchip button{min-width:40px;min-height:40px}
@@ -43,7 +43,7 @@
 #cancelMove{min-height:40px}
 #cutList{max-height:144px;overflow:auto;padding:2px}
 @media(max-width:790px){#cutEditor{padding-inline:12px}.clip.editable{touch-action:pan-y}.cutSteps button{min-width:0}}
-#cutEditor #addCut,#quickCut button{width:100%;background:var(--coral);color:#231411;border:0;font-weight:700;min-height:44px}#cutEditor #addCut{margin-bottom:6px}#cutEditor .cuthead{border:0}#quickCut{padding-top:6px}
+#cutEditor #addCut{width:100%;background:var(--coral);color:#231411;border:0;font-weight:700;min-height:44px}#cutEditor #addCut{margin-bottom:6px}#cutEditor .cuthead{border:0}
 .resetRow,.splitlabel,.cueActions,.rulerHead,.tracks,.cueEntry{display:flex;align-items:center;gap:6px}
 .resetRow,.splitlabel,.cueActions{justify-content:space-between}
 .resetRow .fieldlabel,.splitlabel{margin-bottom:0}
@@ -52,7 +52,7 @@
 #keepRatio{accent-color:var(--coral);width:19px;height:19px}
 #ratioHint{margin:0 0 14px}
 #cropWindow.locked{cursor:default;background:#000;touch-action:auto}
-#quickCut[hidden],#cutEditor[hidden],#cuePanel[hidden]{display:none}
+#cutEditor[hidden],#cuePanel[hidden]{display:none}
 .timelinePanel{padding:0 14px}
 .rulerHead button,.tracks button,.cueEntry button{border:0;background:transparent;color:#cccbd2;font:600 13px system-ui;min-height:40px;min-width:40px;border-radius:6px}
 .rulerHead button:hover,.cueEntry button:hover{background:#343338}
@@ -81,8 +81,8 @@
 :is(#status,#delivery) pre{white-space:pre-wrap}
 @media(max-width:500px){.controls{flex-wrap:wrap}.controls .seekwrap,.controls #seek{order:5;flex-basis:100%;margin:0 5px}.controls #clock{flex:1}.timelinePanel{padding:0 10px}.rulerHead button,.tracks button{min-height:44px}}
 #clock{font-size:12px;font-variant-numeric:tabular-nums}
-#quickCut,#cutEditor{padding:2px 14px 12px}
-@media(max-width:500px){#quickCut,#cutEditor{padding-inline:10px}}
+#cutEditor{padding:2px 14px 12px}
+@media(max-width:500px){#cutEditor{padding-inline:10px}}
 
 /* Shared controls */
 :root{--surface:#222225;--ink:#f5f3f3;--accent-text:#ff997f;--selected:#32231f;--stroke:#414145;--focus:#b09aff}
@@ -222,8 +222,8 @@ body.compact{
 .compact .splitFields .inputrow{padding:0 7px;gap:3px}
 .compact .splitFields .resetSetting{padding:0 2px;min-width:44px}
 .compact .splitFields select{font-size:14px}
-.compact #quickCut,.compact #cutEditor,.compact #cuePanel{padding:6px 0 0}
-.compact #quickCut button{background:var(--coral);color:#231411}
+.compact #cutEditor,.compact #cuePanel{padding:6px 0 0}
+
 .compact .cutActions{position:sticky;top:0;z-index:2;box-shadow:0 4px var(--panel)}
 .compact .cutSteps button,.compact #cutEditor .cutchip button{min-height:44px}
 .compact #cutEditor .cutchip button+button{min-width:44px}

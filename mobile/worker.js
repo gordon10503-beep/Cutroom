@@ -37,6 +37,13 @@ async function processMedia({file,song,operation,options}){
  const duration=Number(meta.format.duration)||0;
  if(operation==='probe')return {duration,width:v?.width||0,height:v?.height||0,audio:!!a};
  if(operation==='frames'){
+  // Ordinary AVC MP4s store one presentation timestamp per frame in the
+  // sample table. Sort B-frames into display order without decoding pixels.
+  if(v?.codec_name==='h264'&&meta.format.format_name.includes('mp4')&&Number(v.nb_frames)>0){
+   const {packets}=probe('-select_streams','V:0','-show_packets','-show_entries','packet=pts_time,flags');
+   const times=(packets||[]).filter(p=>!p.flags?.includes('D')).map(p=>Number(p.pts_time)-(Number(meta.format.start_time)||0)).sort((a,b)=>a-b);
+   if(times.length===Number(v.nb_frames)&&times.every((t,i)=>Number.isFinite(t)&&t>=0&&(!i||t>times[i-1])))return {times};
+  }
   const {frames}=probe('-select_streams','V:0','-show_frames','-show_entries','frame=best_effort_timestamp_time');
   return {times:frames.map(f=>Number(f.best_effort_timestamp_time)-(Number(meta.format.start_time)||0))};
  }
@@ -68,7 +75,7 @@ async function processMedia({file,song,operation,options}){
  }
  const bounds=d.boundaries;
  const count=d.ranges?.length??bounds.length-1;
- for(let i=0;i<count;i++){
+ for(let i=d.fromIndex??0;i<count;i++){
   const [start,end]=d.ranges?.[i]??[bounds[i],bounds[i+1]],name='clip-'+String(i+1).padStart(3,'0');
   phase='Clip '+(i+1)+' of '+count;
   expected=(end-start)/(d.task==='audio'?d.tempo:1);
@@ -77,8 +84,11 @@ async function processMedia({file,song,operation,options}){
   if(d.task==='story'){
    if(d.mode==='custom'){
     const first=d.frames[i*2],stop=d.frames[i*2+1];
-    const trim='trim=start_frame='+first+(stop===undefined?'':':end_frame='+stop)+',setpts=PTS-STARTPTS,pad=ceil(iw/2)*2:ceil(ih/2)*2';
-    encode('-i',input,'-map','0:V:0','-map','0:a:0?','-vf',trim,'-af','atrim=start='+start+':end='+end+',asetpts=PTS-STARTPTS','-vsync','vfr',...video.slice(2),output);
+    const seek=meta.format.format_name.includes('mp4')&&Number(v.start_time)===0&&Number(meta.format.start_time)===0;
+    const trim='trim=start_frame='+(seek?0:first)+':end_frame='+(seek?stop-first:stop)+',setpts=PTS-STARTPTS,pad=ceil(iw/2)*2:ceil(ih/2)*2';
+    const inputArgs=seek?['-ss',start.toFixed(6),'-i',input,'-t',(end-start).toFixed(6)]:['-i',input];
+    const audioArgs=seek?[]:['-af','atrim=start='+start+':end='+end+',asetpts=PTS-STARTPTS'];
+    encode(...inputArgs,'-map','0:V:0','-map','0:a:0?','-vf',trim,...audioArgs,'-vsync','vfr',...video.slice(2),output);
    }else encode('-ss',start,'-i',input,'-t',end-start,'-map','0:V:0','-map','0:a:0?',...video,output);
   }else{
    const rate=Number(a.sample_rate),first=Math.round(start*rate/d.tempo),stop=Math.round(end*rate/d.tempo);

@@ -30,7 +30,7 @@ public class DownloadsPlugin extends Plugin {
         return file;
     }
 
-    private String type(File file) {
+    private static String type(File file) {
         if (file.getName().endsWith(".txt") || file.getName().endsWith(".srt")) return "text/plain";
         if (file.getName().endsWith(".wav")) return "audio/wav";
         if (file.getName().endsWith(".mp4")) return "video/mp4";
@@ -38,9 +38,9 @@ public class DownloadsPlugin extends Plugin {
         return "application/zip";
     }
 
-    private void copy(File file, Uri destination) throws IOException {
+    private static void copy(ContentResolver resolver, File file, Uri destination) throws IOException {
         try (FileInputStream input = new FileInputStream(file);
-             OutputStream output = getContext().getContentResolver().openOutputStream(destination, "w")) {
+             OutputStream output = resolver.openOutputStream(destination, "w")) {
             if (output == null) throw new IOException("Cannot write to this location.");
             byte[] buffer = new byte[65536];
             int count;
@@ -51,7 +51,6 @@ public class DownloadsPlugin extends Plugin {
     @PluginMethod
     public void download(PluginCall call) {
         ContentResolver resolver = getContext().getContentResolver();
-        Uri destination = null;
         try {
             File file = source(call);
             if (Build.VERSION.SDK_INT < 29 && call.getBoolean("batch", false)) {
@@ -64,6 +63,18 @@ public class DownloadsPlugin extends Plugin {
                 startActivityForResult(call, intent, "saveAs");
                 return;
             }
+            publish(resolver, file);
+            JSObject result = new JSObject();
+            result.put("location", "Downloads/Cutroom");
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Download failed. Try Save as or check free space.", error);
+        }
+    }
+
+    static void publish(ContentResolver resolver, File file) throws IOException {
+        Uri destination = null;
+        try {
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, file.getName());
             values.put(MediaStore.MediaColumns.MIME_TYPE, type(file));
@@ -71,19 +82,16 @@ public class DownloadsPlugin extends Plugin {
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             destination = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (destination == null) throw new IOException("Downloads is unavailable.");
-            copy(file, destination);
+            copy(resolver, file, destination);
             values.clear();
             values.put(MediaStore.MediaColumns.IS_PENDING, 0);
             if (resolver.update(destination, values, null, null) != 1)
                 throw new IOException("Could not finish the download.");
-            JSObject result = new JSObject();
-            result.put("location", "Downloads/Cutroom");
-            call.resolve(result);
-        } catch (Exception error) {
+        } catch (IOException | RuntimeException error) {
             if (destination != null) {
                 try { resolver.delete(destination, null, null); } catch (RuntimeException ignored) {}
             }
-            call.reject("Download failed. Try Save as or check free space.", error);
+            throw error;
         }
     }
 
@@ -96,7 +104,7 @@ public class DownloadsPlugin extends Plugin {
         }
         getBridge().execute(() -> {
             try {
-                copy(source(call), result.getData().getData());
+                copy(getContext().getContentResolver(), source(call), result.getData().getData());
                 JSObject saved = new JSObject();
                 saved.put("location", "your selected folder");
                 call.resolve(saved);

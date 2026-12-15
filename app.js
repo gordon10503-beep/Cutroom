@@ -304,18 +304,10 @@ function renderSettings(){
  if($('zoom')){$('zoom').value=s.zoom;$('zoom').oninput=e=>{s.zoom=+e.target.value;drawCrop()};$('centerCrop').onclick=()=>{Object.assign(s,{x:.5,y:.5,zoom:1});$('zoom').value=1;drawCrop()}}
  if(isSplitter()&&s.media){
   $('cutEditor')?.remove();
-  $('quickCut')?.remove();
-  const tools=document.createElement('div');
-  $('editTools').append(tools);
   if(s.mode==='custom'){
+   const tools=document.createElement('div');
    tools.id='cutEditor';
-  }else{
-   tools.id='quickCut';
-   const manual=document.createElement('button');
-   manual.className='secondary';
-   manual.innerHTML=icon('scissors')+(s.frames.length%2?' Set B · End clip':' Set A · Start clip');
-   manual.onclick=()=>markCut(s);
-   tools.append(manual);
+   $('editTools').append(tools);
   }
   setupTimeline();
   selectTrack(s.track||'cuts');
@@ -862,13 +854,11 @@ function matchGrid(changed){
  $('ratioHint').textContent=img.naturalWidth+' × '+img.naturalHeight+' · '+s.rows+' rows × '+s.cols+' columns';
 }
 function markCut(s){
+ if(s.mode!=='custom')return;
  const time=$('video').currentTime;
  if(!isAudioEditor()&&!s.media.times){
   s.media.pendingCuts??=[];
   s.media.pendingCuts.push(time);
- }
- if(s.mode!=='custom'){
-  s.mode='custom';renderSettings();renderResults();
  }
  if(compact.matches&&s.pane!=='cuts')openPane('cuts');
  if($('pendingCut'))$('pendingCut').textContent='Set '+(s.media.pendingCuts.length%2?'B':'A')+' · '+s.media.pendingCuts.length+' queued';
@@ -968,7 +958,7 @@ function mountRuler(video,media){
  ruler.onpointerup=ruler.onpointercancel=ruler.onlostpointercapture=release;
  ruler.oncontextmenu=e=>{
   e.preventDefault();
-  if(gesture||e.pointerType==='touch'||s.track!=='cuts')return;
+  if(gesture||e.pointerType==='touch'||s.track!=='cuts'||s.mode!=='custom')return;
   video.pause();scrub(e);markCut(s);
  };
  ruler.onkeydown=e=>{
@@ -1069,7 +1059,7 @@ function selectTrack(track){
  const s=current(),m=s.media;
  s.track=track;
  for(const btn of document.querySelectorAll('[data-track]'))btn.setAttribute('aria-pressed',btn.dataset.track===track);
- for(const el of [$('quickCut'),$('cutEditor')])if(el)el.hidden=track!=='cuts';
+ if($('cutEditor'))$('cutEditor').hidden=track!=='cuts';
  const panel=$('cuePanel');panel.hidden=track==='cuts';
  updateRuler($('video').currentTime);
  if(panel.hidden)return;

@@ -10,7 +10,7 @@ The preview stays on screen as you change panels. Rotate the phone to put the pr
 
 | Tool | Panels |
 | --- | --- |
-| Story splitter | Choose **Cuts** to select a split mode or tap **Set A** during playback. Open **Clips** to review the sequence. |
+| Story splitter | Open **Cuts** to select a split mode. Open **Clips** to review the sequence. |
 | Audio editor | Change pitch and tempo in **Sound**. Open **Split** for optional cuts. |
 | Photo grid | Set rows, columns, and aspect ratio in **Layout**. Use **Framing** for zoom and reset. Check **Order** before posting. |
 | GIF looper | Import a GIF at the top and add a soundtrack in **Sound**. Check the adjusted duration in **Output**. |
@@ -58,7 +58,7 @@ With **Custom cuts**, tap **Set A** at the beginning of a section and **Set B** 
 
 Video frame numbers start at 1. A is the first included frame. B is the first excluded frame. Set B at the end of playback to include the last frame. The **Cut time** readout shows its source timestamp down to milliseconds. After frame indexing, the frame-rate readout shows FPS and labels variable-rate footage with its average. Custom video cuts use the source frame timestamps, including for variable-frame-rate footage. Audio accepts positions in seconds to three decimal places and exports at the source sample rate.
 
-Drag the playbar and tap **Set A** under the player. This switches to manual cuts. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move A** or **Move B**. Use × to remove a pair. Tap a clip to seek or drag to mark the next endpoint. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
+The A–B button appears only in **Custom cuts**, for both video and audio. Drag the playbar and tap **Set A** under the player. Step one video frame or 0.1 seconds of audio at a time. **Replay 2 s** plays the lead-in to the cut. Tap a cut label, adjust the position, then tap **Move A** or **Move B**. Use × to remove a pair. Tap a clip to seek or drag to mark the next endpoint. The arrows, **Ctrl+Z**, and **Ctrl+Y** undo and redo custom cut edits.
 
 You can also leave the video or song playing and tap the same button for each A and B. The editor queues video taps while it reads the source frames. Pinch the time ruler or scroll over it to zoom from 1× to 64×. Slide two fingers together or Shift-drag to pan. Use **+** and **−** to zoom around the playhead, drag the ruler to scrub, and press **Fit** to see the whole recording. Reset beside split mode clears manual cuts and restores the default mode. Pitch, tempo, clip length, and clip count have separate resets.
 
@@ -101,7 +101,11 @@ npx cap sync android
 
 Windows uses native FFmpeg, FFprobe and Pillow. Mono and stereo 24-bit PCM audio splits copy samples in chunks. Grid exports resize each tile directly from the source crop to keep peak memory use down.
 
-The mobile apps bundle FFmpeg WebAssembly locally. The editor starts a worker when it needs to inspect or process media, mounts source files for reading, and releases the worker after the job. Photo grids use one tile-sized canvas. Exports use the device share sheet. Long video encodes can take time and use substantial memory on phones. Keep Cutroom in the foreground until the export completes.
+**Android Story splitter.** Start the export in Cutroom. Once **Background export** appears, you can switch apps or lock the screen. Allow notifications to follow progress and tap the notification to return. Completed clips appear in **Saved exports** and, on Android 10 and newer, **Downloads → Cutroom**. Force-stopping the app or restarting the phone interrupts the current job. Check **Saved exports** for completed clips.
+
+Cutroom reads the selected video directly and uses [Android Media3 Transformer](https://developer.android.com/media/media3/transformer/transformations) to copy compatible compressed tracks. A cut between keyframes may require rendering the opening section or the whole clip. Cutroom keeps the requested positions. If the native export fails or its frame count differs, the local FFmpeg worker resumes with the first unfinished clip. When **Keep app open** appears, return to Cutroom and keep it visible until saving finishes.
+
+The laptop mobile preview, iOS project and other mobile tools use foreground processing. The mobile apps bundle FFmpeg WebAssembly locally. The editor starts a worker when it needs to inspect or process media, mounts source files for reading, and releases the worker after the job. Photo grids use one tile-sized canvas.
 
 Mobile pitch and tempo changes use sample-rate conversion and FFmpeg tempo filters. Windows uses Rubber Band. Preview support for imported media depends on the codecs supported by the device WebView.
 
